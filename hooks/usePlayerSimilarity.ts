@@ -1,4 +1,5 @@
 import { useState, useCallback } from 'react';
+import { getAuthToken } from './useAuth.tsx';
 
 export interface SimilarityResult {
     player: {
@@ -18,7 +19,10 @@ export function usePlayerSimilarity(workspaceId: string | null) {
         if (!workspaceId || !name || !surname) return [];
         setIsSearching(true);
         try {
-            const res = await fetch(`/api/players/search?workspaceId=${workspaceId}&name=${encodeURIComponent(name)}&surname=${encodeURIComponent(surname)}`);
+            const token = getAuthToken();
+            const headers: Record<string, string> = {};
+            if (token) headers['Authorization'] = `Bearer ${token}`;
+            const res = await fetch(`/api/players/search?workspaceId=${encodeURIComponent(workspaceId)}&name=${encodeURIComponent(name)}&surname=${encodeURIComponent(surname)}`, { headers });
             if (!res.ok) throw new Error('Search failed');
             const data: SimilarityResult[] = await res.json();
             return data;

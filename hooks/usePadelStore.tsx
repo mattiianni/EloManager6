@@ -478,6 +478,7 @@ export const PadelStoreProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             cascadeResetTournament,
             addTournament,
             deleteTournament,
+            updateTournamentSeriesName,
             deleteTournamentSeries,
             createTeamTournament,
             getTeamTournamentConfig,

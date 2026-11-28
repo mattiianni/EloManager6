@@ -1514,7 +1514,6 @@ const TournamentFlow: React.FC<TournamentFlowProps> = ({ pairs, onFinish, presel
 
  // For Round Robin + Finali, handle Round Robin completion
  if (isRoundRobinFinali) {
- setIsSubmitting(true); // Lock to prevent re-entry
  console.log('🎯 Entering Round Robin + Finali flow');
  console.log('🎯 roundRobinScores:', roundRobinScores);
  console.log('🎯 roundRobinMatches.length:', roundRobinMatches.length);
@@ -1525,6 +1524,8 @@ const TournamentFlow: React.FC<TournamentFlowProps> = ({ pairs, onFinish, presel
  showHIGAlert('Inserisci i risultati di tutte le partite del Round Robin.');
  return;
  }
+
+ setIsSubmitting(true); // Lock to prevent re-entry
 
  console.log('✅ All scores entered, calculating standings...');
 

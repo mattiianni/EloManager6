@@ -621,5 +621,96 @@ describe('Verifica Completezza PDF - Singoli e Coppie (Tutte le fasi incluse)', 
         expect(btbHtml).toContain('score-box-blank');
         expect(btbHtml).toContain('background: #ffffff !important');
     });
+
+    it('10. Regressioni grafiche PDF (v6.13.7): Statistiche a tabelle, Beat the Box blu + Diff Games, Semifinali (A1+B2)', () => {
+        const getP = (id: string) => players.find(p => p.id === id);
+
+        // 1. Beat the Box in bianco con semifinali: verifica prefissi (A1+B2) centrati e score-box-blank
+        const btbTourn = { name: 'BTB 8 Giocatori', club: 'Padel Club', date: '2026-11-28', type: TournamentType.BeatTheBox };
+        const blankMatches: Match[] = [
+            { id: 'm1', date: '2026-11-28', team1: ['p1', 'p2'], team2: ['p3', 'p4'], sets: [], winner: null, tournamentId: 'btb-1', roundNumber: 1 },
+        ];
+        const boxes = [
+            { boxNumber: 1, players: players.slice(0, 4), matches: blankMatches },
+            { boxNumber: 2, players: players.slice(4, 8), matches: blankMatches },
+        ];
+        const btbBlankHtml = capturePrintHtml(() => {
+            printBeatTheBoxBlank(btbTourn as any, boxes, getP, 'semifinals');
+        });
+        expect(btbBlankHtml).toContain('(A1+B2)');
+        expect(btbBlankHtml).toContain('(A2+B1)');
+        expect(btbBlankHtml).toContain('height: 24px; line-height: 24px;');
+        expect(btbBlankHtml).toContain('<span class="score-box-blank">');
+
+        // 2. Beat the Box Completo: verifica punteggi blu #0284c7 (nessun override bianco) e colonna Diff Games
+        const completedMatches: Match[] = [
+            { id: 'm1', date: '2026-11-28', team1: [players[0].id, players[1].id], team2: [players[2].id, players[3].id], sets: [{ team1: 6, team2: 2 }], winner: 'team1', tournamentId: 'btb-2', roundNumber: 1 },
+        ];
+        const completedBoxes = [
+            { boxNumber: 1, players: players.slice(0, 4), matches: completedMatches },
+        ];
+        const indivStandings = players.slice(0, 4).map((p, idx) => ({
+            player: p,
+            eloChange: idx === 0 ? 10 : -5,
+            rank: idx + 1,
+            gamesWon: 12 - idx * 2,
+            gamesLost: 6 + idx * 2,
+            winPercentage: 50,
+        }));
+        const btbCompleteHtml = capturePrintHtml(() => {
+            printBeatTheBoxComplete(
+                { id: 'btb-2', name: 'BTB Finito', club: 'Padel Club', date: '2026-11-28', type: TournamentType.BeatTheBox, status: 'completed', matchIds: ['m1'] } as any,
+                completedBoxes,
+                [],
+                [],
+                [],
+                indivStandings,
+                getP
+            );
+        });
+        expect(btbCompleteHtml).toContain('background-color: #0284c7');
+        expect(btbCompleteHtml).not.toContain('color: #0f172a !important');
+        expect(btbCompleteHtml).toContain('Diff Games');
+        expect(btbCompleteHtml).toContain('+6');
+        expect(btbCompleteHtml).not.toContain('% Vitt.');
+
+        // 3. Statistiche Torneo: nessun @media print annidato, layout a tabella
+        const stats = {
+            tournament: { name: 'Torneo Autunno', club: 'Padel Club Roma' },
+            isPartial: false,
+            periodo: { inizio: '01.10.2026', fine: '15.10.2026' },
+            numeroGiornate: 2,
+            totalePartite: 12,
+            totaleGamesDisputati: 100,
+            mediaGamesPerPartita: 8.3,
+            giocatoriPartecipanti: 8,
+            top5: [{ player: players[0], eloTorneo: 1550, variazioneElo: 20, gamesWon: 20, gamesLost: 10 }],
+            giocatoreConPiuGamesVinti: [{ player: players[0], games: 20 }],
+            giocatoreConPiuGamesPersi: [{ player: players[1], games: 15 }],
+            coppiaFrequente: [],
+            serieVittorie: [],
+            upset: [{ count: 0, details: [] }],
+            maggiorGuadagnoElo: [],
+            peggiorPerditaElo: [],
+            mvp: [],
+            gameWinRate: [],
+            gameRatio: [],
+            partiteVinte: [],
+            eloPerPartita: [],
+            upsetPercentage: [],
+            migliorCoppiaWinRate: [],
+            serieSconfitte: [],
+            resilienza: [],
+            form: [],
+            clutchPerformance: [],
+            difesaFerrea: [],
+        };
+        const statsHtml = capturePrintHtml(() => {
+            printTournamentStatistics(stats);
+        });
+        expect(statsHtml).toContain('layout-grid-table');
+        expect(statsHtml).not.toContain('.info-grid');
+        expect(statsHtml).not.toContain('WebKit Print Fix for Grids');
+    });
 });
 

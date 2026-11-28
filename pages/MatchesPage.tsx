@@ -2130,42 +2130,63 @@ const calculateGironiStandings = (allMatches: Match[]): any[] => {
 
  setIsSubmitting(true);
  try {
- // Save finals matches to database
-  const finalsMatchesToSave = finalsMatches.map(match => {
+ // Save finals matches to database (update existing DB matches, POST only new temp matches)
+ const existingFinalsToUpdate: Array<{ matchId: string; sets: SetScore[]; winner?: Match['winner']; team1?: string[]; team2?: string[] }> = [];
+ const newFinalsToCreate: any[] = [];
+
+ finalsMatches.forEach(match => {
   const sets = finalsScores[match.id] || match.sets;
   const team1Games = sets.reduce((sum, set) => sum + set.team1, 0);
   const team2Games = sets.reduce((sum, set) => sum + set.team2, 0);
+  const winner: Match['winner'] = team1Games === team2Games ? 'draw' : (team1Games > team2Games ? 'team1' : 'team2');
 
-  return {
-  date: match.date,
-  team1: match.team1,
-  team2: match.team2,
-  sets,
-  winner: team1Games === team2Games ? 'draw' : (team1Games > team2Games ? 'team1' : 'team2'),
-  tournamentId: tournament.id,
-  phase: match.phase,
-  roundNumber: match.roundNumber,
-  };
-  });
-
- // Add finals matches
- for (const match of finalsMatchesToSave) {
- const response = await fetch('/api/matches', {
- method: 'POST',
- headers: authHeaders(),
- body: JSON.stringify(match),
+  if (match.id && !match.id.startsWith('temp')) {
+   existingFinalsToUpdate.push({
+    matchId: match.id,
+    sets,
+    winner,
+    team1: match.team1,
+    team2: match.team2,
+   });
+  } else {
+   newFinalsToCreate.push({
+    date: match.date,
+    team1: match.team1,
+    team2: match.team2,
+    sets,
+    winner,
+    tournamentId: tournament.id,
+    phase: match.phase,
+    roundNumber: match.roundNumber,
+   });
+  }
  });
 
- if (!response.ok) {
- throw new Error('Failed to save finals match');
+ if (existingFinalsToUpdate.length > 0) {
+  await updateTournamentMatches(existingFinalsToUpdate);
  }
+
+ // Add new finals matches
+ for (const match of newFinalsToCreate) {
+  const response = await fetch('/api/matches', {
+  method: 'POST',
+  headers: authHeaders(),
+  body: JSON.stringify(match),
+  });
+
+  if (!response.ok) {
+  throw new Error('Failed to save finals match');
+  }
  }
 
  // Complete the tournament
  const completeResponse = await fetch('/api/tournaments/complete', {
  method: 'PUT',
  headers: authHeaders(),
- body: JSON.stringify({ tournamentId: tournament.id }),
+ body: JSON.stringify({
+  tournamentId: tournament.id,
+  playoffs_customized: Boolean((tournament as any).playoffsCustomized || (tournament as any).playoffs_customized),
+ }),
  });
 
  if (!completeResponse.ok) {
@@ -3561,7 +3582,10 @@ const calculateGironiStandings = (allMatches: Match[]): any[] => {
   onClick={handleCompleteTournamentWithFinals}
   className="flex-1 font-bold"
   size="sm"
-  disabled={isSubmitting || Object.keys(finalsScores).length !== finalsMatches.length}
+  disabled={isSubmitting || finalsMatches.some(m => {
+   const s = finalsScores[m.id] || m.sets;
+   return !s || s.length === 0 || s.every(set => (set.team1 || 0) === 0 && (set.team2 || 0) === 0);
+  })}
   >
   {isSubmitting ? 'Completamento...' : 'Salva e Calcola Classifica Finale'}
   </Button>

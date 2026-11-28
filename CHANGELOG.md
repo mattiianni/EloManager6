@@ -17,6 +17,17 @@ Aggiunte dopo i problemi delle release 6.12.4-6.12.10 (stampa iOS rotta, Torneo 
 9. **Regola Mandatory Coerenza Grafica e di Stile delle Stampe**:
    - Ogni nuova implementazione o aggiornamento delle stampe deve avere tassativamente le caratteristiche di quelle già esistenti. Tutte le stampe dell'applicazione devono essere perfettamente coerenti tra di loro, senza inventare nuovi stili o varianti non autorizzate. Il riferimento assoluto di stile per layout, intestazioni, tabelle, colori, bordi, font e footer è la stampa **"Beat the Box"**.
 
+## 6.13.7 — 2026-11-28
+### Corretto
+- **Stampe PDF Statistiche Torneo**: risolto il problema di pagine quasi interamente bianche su iPhone, iPad e AirPrint. Sostituita la griglia CSS fragile (`.info-grid`, `.stat-grid`, `.award-grid`) con tabelle native (`table.layout-grid-table`) dotate di stili inline e colori espliciti `!important`, eliminando la direttiva `@media print` nidificata che annullava i testi su iOS Safari.
+- **Classifiche individuali con differenziale games**: sostituita l'intestazione e il calcolo "% Vitt." con "Diff Games" (differenza netta `games vinti - games persi`, formattata con segno `+`/`-`) nelle classifiche individuali di Beat the Box (`printBeatTheBoxComplete`) e dei tornei personalizzati (`printCustomTournamentComplete`), rendendo il dato coerente e significativo per i giocatori senza alterare la logica del torneo.
+- **Badge punteggi Beat the Box**: ripristinato il corretto stile visivo dei badge punteggio nelle stampe completate Beat the Box (sfondo blu `#0284c7` con testo bianco centrato) rimuovendo l'override CSS che appiattiva le caselle in bianco e nero disallineandole dai bordi.
+- **Stampa in bianco Beat the Box - Semifinali**: uniformati i box dei team delle semifinali e delle finali con etichetta compatta tra parentesi, es. `(A1+B2)`, all'inizio del campo con altezza 24px per consentire una comoda scrittura manuale dei nomi mantenendo allineamento e pulizia grafica.
+- **Rinomina Serie Torneo**: risolto il crash dovuto alla mancata esposizione della funzione `updateTournamentSeriesName` nel context provider `usePadelStore`. Allineato l'aggiornamento sia su `giornata_name` sia su `parent_tournament_name` a livello di query backend.
+- **Ricerca Giocatori (Sicurezza & Autenticazione)**: aggiunto header `Authorization: Bearer` nella chiamata API di similarità e rafforzato il controllo del `workspaceId` nell'endpoint di backend `GET /api/players/search` per impedire la visibilità di atleti tra circoli diversi.
+- **Rollback Storico ELO Tornei a Squadre**: ripristinato il rollback completo dei record `elo_history` con tipologia `team_tournament_matchday` sia nell'eliminazione della singola giornata sia nell'eliminazione dell'intera serie torneo.
+- **Completamento Round Robin e Salvataggio Finali**: corretta la gestione dello stato di invio che bloccava l'interfaccia in caso di mancata validazione del punteggio in `TournamentFlow.tsx`; in `MatchesPage.tsx` eliminata la duplicazione di match tramite `POST` sostituendola con `updateTournamentMatches` per le partite esistenti nel database e abilitato il tasto di salvataggio a punteggio completo.
+
 ## 6.13.6 — 2026-11-20
 ### Aggiunto
 - Beat the Box a coppie con 4 coppie (8 persone, 2 box): ora compare la scelta **Solo Finali / Semifinali + Finali**.

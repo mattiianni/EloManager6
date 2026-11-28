@@ -5519,15 +5519,60 @@ export const printTournamentStatistics = (stats: any) => {
             purple: { bg: '#faf5ff', border: '#e9d5ff', header: '#6b21a8', sub: '#7e22ce' },
         }[accent];
         return `
-            <div class="award-card avoid-break" style="background: ${palette.bg}; border: 1px solid ${palette.border}; border-radius: 6px; padding: 10px; text-align: center;">
-                <div class="award-title" style="color: ${palette.header}; font-size: 11px; font-weight: 800; text-transform: uppercase; margin-bottom: 2px;">
+            <td style="width: 25%; background: ${palette.bg}; border: 1px solid ${palette.border}; border-radius: 6px; padding: 10px; text-align: center; vertical-align: top;">
+                <div class="award-title" style="color: ${palette.header} !important; font-size: 11px; font-weight: 800; text-transform: uppercase; margin-bottom: 2px;">
                     ${icon} ${title}
                 </div>
-                <div class="award-subtitle" style="color: ${palette.sub}; font-size: 9px; font-weight: 600; margin-bottom: 6px;">${subtitle}</div>
+                <div class="award-subtitle" style="color: ${palette.sub} !important; font-size: 9px; font-weight: 600; margin-bottom: 6px;">${subtitle}</div>
                 ${entries}
-            </div>
+            </td>
         `;
     };
+
+    const infoBoxCell = (label: string, value: string | number, smallValue = false) => `
+        <td style="width: 33.33%; background: #f8fafc !important; border: 1px solid #e2e8f0 !important; border-radius: 6px; padding: 8px; text-align: center; vertical-align: middle;">
+            <div style="font-size: 9px; font-weight: 700; color: #64748b !important; text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 3px;">${label}</div>
+            <div style="font-size: ${smallValue ? '11px' : '14px'}; font-weight: 800; color: #0055D4 !important;">${value}</div>
+        </td>
+    `;
+
+    const statCardCell = (title: string, body: string) => `
+        <td style="width: 50%; background: #ffffff !important; border: 1px solid #e2e8f0 !important; border-radius: 6px; padding: 0; vertical-align: top; overflow: hidden;">
+            <div style="background: #f8fafc !important; border-bottom: 1px solid #e2e8f0; color: #0f172a !important; padding: 6px 10px; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em; text-align: left;">${title}</div>
+            <div style="padding: 8px 10px; color: #334155 !important; text-align: left;">${body}</div>
+        </td>
+    `;
+
+    const statCards = [
+        ['Più Games Vinti', gamesVintiEntries],
+        ['Più Games Persi', gamesPersiEntries],
+        ['Coppia Più Frequente', coppiaEntries],
+        ['Serie Vittorie', vittorieEntries],
+        ['Upset', upsetEntries],
+        ['Maggior Guadagno ELO', guadagnoEntries],
+        ['Peggior Perdita ELO', perditaEntries],
+        ['Game Win Rate %', gameWinRateEntries],
+        ['Game Ratio', gameRatioEntries],
+        ['Partite Vinte', partiteVinteEntries],
+        ['ELO per Partita', eloPerPartitaEntries],
+        ['% Upset Riusciti', upsetPercentageEntries],
+        ['Miglior Coppia', migliorCoppiaEntries],
+        ['Serie Sconfitte', serieSconfitteEntries],
+        ['Resilienza', resilienzaEntries],
+        ['Form (Ultimi Match)', formEntries],
+        ['Clutch Performance', clutchEntries],
+        ['Difesa Ferrea', difesaEntries],
+    ];
+    const statRowsHtml = Array.from({ length: Math.ceil(statCards.length / 2) }, (_, r) => {
+        const left = statCards[r * 2];
+        const right = statCards[r * 2 + 1];
+        return `
+            <tr style="background: transparent !important;">
+                ${statCardCell(left[0], left[1])}
+                ${right ? statCardCell(right[0], right[1]) : '<td style="width: 50%; border: none !important; background: transparent !important;"></td>'}
+            </tr>
+        `;
+    }).join('');
 
     const content = `
         <style>
@@ -5561,32 +5606,6 @@ export const printTournamentStatistics = (stats: any) => {
                 font-weight: 500;
                 text-align: center;
             }
-            .info-grid {
-                display: grid;
-                grid-template-columns: repeat(3, 1fr);
-                gap: 8px;
-                margin: 8px 0 16px 0;
-            }
-            .info-box {
-                background: #f8fafc;
-                border: 1px solid #e2e8f0;
-                border-radius: 6px;
-                padding: 8px;
-                text-align: center;
-            }
-            .info-label {
-                font-size: 9px;
-                font-weight: 700;
-                color: #64748b;
-                text-transform: uppercase;
-                letter-spacing: 0.03em;
-                margin-bottom: 3px;
-            }
-            .info-value {
-                font-size: 14px;
-                font-weight: 800;
-                color: #0055D4;
-            }
             table {
                 width: 100%;
                 border-collapse: collapse;
@@ -5615,64 +5634,23 @@ export const printTournamentStatistics = (stats: any) => {
             tr:nth-child(even) {
                 background-color: #f8fafc;
             }
-            .stat-grid {
-                display: grid;
-                grid-template-columns: repeat(2, 1fr);
-                gap: 8px;
-                margin: 8px 0 14px 0;
-            }
-            .stat-card {
-                background: #ffffff;
-                border: 1px solid #e2e8f0;
-                border-radius: 6px;
-                overflow: hidden;
-            }
-            .stat-card-title {
-                background: #f8fafc;
-                border-bottom: 1px solid #e2e8f0;
-                color: #0f172a;
-                padding: 6px 10px;
-                font-weight: 700;
-                font-size: 11px;
-                text-transform: uppercase;
-                letter-spacing: 0.02em;
-            }
-            .stat-card-body {
-                padding: 8px 10px;
-            }
             .stat-card-entry {
                 font-size: 11px;
-                color: #334155;
+                color: #334155 !important;
                 margin-bottom: 4px;
                 line-height: 1.35;
             }
-            .award-grid {
-                display: grid;
-                grid-template-columns: repeat(4, 1fr);
-                gap: 8px;
-                margin: 8px 0 14px 0;
+            .layout-grid-table {
+                width: 100% !important;
+                border-collapse: separate !important;
+                border-spacing: 6px !important;
+                border: none !important;
+                margin: 4px 0 12px 0 !important;
+                background: transparent !important;
             }
-            .award-card {
-                border-radius: 6px;
-                padding: 10px;
-                text-align: center;
+            .layout-grid-table tr {
+                background: transparent !important;
             }
-
-            /* WebKit Print Fix for Grids */
-            @media print {
-                .info-grid { display: block; margin: 8px 0; }
-                .info-box { display: inline-block; width: 31%; box-sizing: border-box; vertical-align: top; margin-bottom: 8px; margin-right: 2%; }
-                .info-box:nth-child(3n) { margin-right: 0; }
-
-                .stat-grid { display: block; margin: 8px 0; }
-                .stat-card { display: inline-block; width: 48%; box-sizing: border-box; vertical-align: top; margin-bottom: 8px; margin-right: 2%; }
-                .stat-card:nth-child(even) { margin-left: 0; margin-right: 0; }
-
-                .award-grid { display: block; margin: 8px 0; }
-                .award-card { display: inline-block; width: 23%; box-sizing: border-box; vertical-align: top; margin-bottom: 8px; margin-right: 2%; }
-                .award-card:nth-child(4n) { margin-right: 0; }
-            }
-
             .award-title {
                 font-size: 11px;
                 font-weight: 800;
@@ -5686,7 +5664,7 @@ export const printTournamentStatistics = (stats: any) => {
             .award-entry {
                 font-size: 10px;
                 font-weight: 700;
-                color: #1e293b;
+                color: #1e293b !important;
                 margin: 3px 0;
                 line-height: 1.3;
             }
@@ -5720,32 +5698,20 @@ export const printTournamentStatistics = (stats: any) => {
         <div style="font-size: 13px; font-weight: 700; margin: 14px 0 8px 0; padding: 6px 10px; background: #eff6ff; border-left: 4px solid #0055D4; color: #1e3a8a; border-radius: 4px; display: flex; align-items: center;">
             ${PDF_ICONS.target} INFORMAZIONI GENERALI
         </div>
-        <div class="info-grid">
-            <div class="info-box avoid-break">
-                <div class="info-label">Periodo</div>
-                <div class="info-value" style="font-size: 11px;">${stats.periodo.inizio} — ${stats.periodo.fine}</div>
-            </div>
-            <div class="info-box avoid-break">
-                <div class="info-label">Giornate</div>
-                <div class="info-value">${stats.numeroGiornate}</div>
-            </div>
-            <div class="info-box avoid-break">
-                <div class="info-label">Partite</div>
-                <div class="info-value">${stats.totalePartite}</div>
-            </div>
-            <div class="info-box avoid-break">
-                <div class="info-label">Games</div>
-                <div class="info-value">${stats.totaleGamesDisputati}</div>
-            </div>
-            <div class="info-box avoid-break">
-                <div class="info-label">Media G/P</div>
-                <div class="info-value">${stats.mediaGamesPerPartita.toFixed(1)}</div>
-            </div>
-            <div class="info-box avoid-break">
-                <div class="info-label">Giocatori</div>
-                <div class="info-value">${stats.giocatoriPartecipanti}</div>
-            </div>
-        </div>
+        <table class="layout-grid-table avoid-break">
+            <tbody>
+                <tr style="background: transparent !important;">
+                    ${infoBoxCell('Periodo', `${stats.periodo.inizio} — ${stats.periodo.fine}`, true)}
+                    ${infoBoxCell('Giornate', stats.numeroGiornate)}
+                    ${infoBoxCell('Partite', stats.totalePartite)}
+                </tr>
+                <tr style="background: transparent !important;">
+                    ${infoBoxCell('Games', stats.totaleGamesDisputati)}
+                    ${infoBoxCell('Media G/P', stats.mediaGamesPerPartita.toFixed(1))}
+                    ${infoBoxCell('Giocatori', stats.giocatoriPartecipanti)}
+                </tr>
+            </tbody>
+        </table>
 
         <div style="font-size: 13px; font-weight: 700; margin: 16px 0 8px 0; padding: 6px 10px; background: #ecfdf5; border-left: 4px solid #059669; color: #065f46; border-radius: 4px; display: flex; align-items: center;">
             ${PDF_ICONS.trophy} GIOCATORI • TOP 5
@@ -5768,90 +5734,25 @@ export const printTournamentStatistics = (stats: any) => {
         <div style="font-size: 13px; font-weight: 700; margin: 16px 0 8px 0; padding: 6px 10px; background: #eff6ff; border-left: 4px solid #0055D4; color: #1e3a8a; border-radius: 4px; display: flex; align-items: center;">
             ${PDF_ICONS.chart} STATISTICHE DETTAGLIATE
         </div>
-        <div class="stat-grid">
-            <div class="stat-card avoid-break">
-                <div class="stat-card-title">Più Games Vinti</div>
-                <div class="stat-card-body">${gamesVintiEntries}</div>
-            </div>
-            <div class="stat-card avoid-break">
-                <div class="stat-card-title">Più Games Persi</div>
-                <div class="stat-card-body">${gamesPersiEntries}</div>
-            </div>
-            <div class="stat-card avoid-break">
-                <div class="stat-card-title">Coppia Più Frequente</div>
-                <div class="stat-card-body">${coppiaEntries}</div>
-            </div>
-            <div class="stat-card avoid-break">
-                <div class="stat-card-title">Serie Vittorie</div>
-                <div class="stat-card-body">${vittorieEntries}</div>
-            </div>
-            <div class="stat-card avoid-break">
-                <div class="stat-card-title">Upset</div>
-                <div class="stat-card-body">${upsetEntries}</div>
-            </div>
-            <div class="stat-card avoid-break">
-                <div class="stat-card-title">Maggior Guadagno ELO</div>
-                <div class="stat-card-body">${guadagnoEntries}</div>
-            </div>
-            <div class="stat-card avoid-break">
-                <div class="stat-card-title">Peggior Perdita ELO</div>
-                <div class="stat-card-body">${perditaEntries}</div>
-            </div>
-            <div class="stat-card avoid-break">
-                <div class="stat-card-title">Game Win Rate %</div>
-                <div class="stat-card-body">${gameWinRateEntries}</div>
-            </div>
-            <div class="stat-card avoid-break">
-                <div class="stat-card-title">Game Ratio</div>
-                <div class="stat-card-body">${gameRatioEntries}</div>
-            </div>
-            <div class="stat-card avoid-break">
-                <div class="stat-card-title">Partite Vinte</div>
-                <div class="stat-card-body">${partiteVinteEntries}</div>
-            </div>
-            <div class="stat-card avoid-break">
-                <div class="stat-card-title">ELO per Partita</div>
-                <div class="stat-card-body">${eloPerPartitaEntries}</div>
-            </div>
-            <div class="stat-card avoid-break">
-                <div class="stat-card-title">% Upset Riusciti</div>
-                <div class="stat-card-body">${upsetPercentageEntries}</div>
-            </div>
-            <div class="stat-card avoid-break">
-                <div class="stat-card-title">Miglior Coppia</div>
-                <div class="stat-card-body">${migliorCoppiaEntries}</div>
-            </div>
-            <div class="stat-card avoid-break">
-                <div class="stat-card-title">Serie Sconfitte</div>
-                <div class="stat-card-body">${serieSconfitteEntries}</div>
-            </div>
-            <div class="stat-card avoid-break">
-                <div class="stat-card-title">Resilienza</div>
-                <div class="stat-card-body">${resilienzaEntries}</div>
-            </div>
-            <div class="stat-card avoid-break">
-                <div class="stat-card-title">Form (Ultimi Match)</div>
-                <div class="stat-card-body">${formEntries}</div>
-            </div>
-            <div class="stat-card avoid-break">
-                <div class="stat-card-title">Clutch Performance</div>
-                <div class="stat-card-body">${clutchEntries}</div>
-            </div>
-            <div class="stat-card avoid-break">
-                <div class="stat-card-title">Difesa Ferrea</div>
-                <div class="stat-card-body">${difesaEntries}</div>
-            </div>
-        </div>
+        <table class="layout-grid-table">
+            <tbody>
+                ${statRowsHtml}
+            </tbody>
+        </table>
 
         <div style="font-size: 13px; font-weight: 700; margin: 16px 0 8px 0; padding: 6px 10px; background: #fffbeb; border-left: 4px solid #d97706; color: #92400e; border-radius: 4px; display: flex; align-items: center;">
             ${PDF_ICONS.medal} PREMI SIMBOLICI
         </div>
-        <div class="award-grid">
-            ${mutedAwardCard('MVP', 'Più giornate vinte', mvpEntries, PDF_ICONS.trophy, 'green')}
-            ${mutedAwardCard('Cecchino', 'Miglior Game Win Rate', cecchinoEntries, PDF_ICONS.target, 'blue')}
-            ${mutedAwardCard('Giant Killer', 'Vittorie contro ELO superiori', giantKillerEntries, PDF_ICONS.zap, 'orange')}
-            ${mutedAwardCard('Incassatore', 'Resilienza', incassatoreEntries, PDF_ICONS.medal, 'purple')}
-        </div>
+        <table class="layout-grid-table avoid-break">
+            <tbody>
+                <tr style="background: transparent !important;">
+                    ${mutedAwardCard('MVP', 'Più giornate vinte', mvpEntries, PDF_ICONS.trophy, 'green')}
+                    ${mutedAwardCard('Cecchino', 'Miglior Game Win Rate', cecchinoEntries, PDF_ICONS.target, 'blue')}
+                    ${mutedAwardCard('Giant Killer', 'Vittorie contro ELO superiori', giantKillerEntries, PDF_ICONS.zap, 'orange')}
+                    ${mutedAwardCard('Incassatore', 'Resilienza', incassatoreEntries, PDF_ICONS.medal, 'purple')}
+                </tr>
+            </tbody>
+        </table>
 
         <div class="footer">
             <div style="text-align: left;">
@@ -5882,6 +5783,10 @@ export const printBeatTheBoxBlank = (
 
     // Genera il contenuto delle finali basato sul numero di box
     const generateFinalsContent = () => {
+        const teamSlotBox = (prefix?: string) =>
+            `<span style="display: inline-block; width: 85%; min-width: 120px; height: 24px; line-height: 24px; padding: 0 8px; border: 1.5px solid #cbd5e1; border-radius: 4px; background: #ffffff; text-align: left; box-sizing: border-box; vertical-align: middle;">${prefix ? `<span style="font-size: 9px; color: #64748b; font-weight: 600;">(${prefix})</span>` : '&nbsp;'}</span>`;
+        const blankScorePair = `<span class="score-box-blank">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box-blank">&nbsp;</span>`;
+
         if (numBoxes === 2 && !wantSemifinals) {
             // 2 box (8 giocatori) - solo finali
             return `
@@ -5894,14 +5799,14 @@ export const printBeatTheBoxBlank = (
                             <tr style="height: 24px;">
                                 <td style="width: 38%; text-align: right; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                     <div style="font-size: 9px; color: #92400e; margin-bottom: 2px; font-weight: 700;">FINALE 1°/2° POSTO • A1 + B2</div>
-                                    <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;A1 + B2</span>
+                                    ${teamSlotBox('A1+B2')}
                                 </td>
                                 <td style="text-align: center; width: 24%; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap;">
-                                    <span class="score-box">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box">&nbsp;</span>
+                                    ${blankScorePair}
                                 </td>
                                 <td style="width: 38%; text-align: left; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                     <div style="font-size: 9px; color: #92400e; margin-bottom: 2px; font-weight: 700;">FINALE 1°/2° POSTO • A2 + B1</div>
-                                    <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;A2 + B1</span>
+                                    ${teamSlotBox('A2+B1')}
                                 </td>
                             </tr>
                         </tbody>
@@ -5915,14 +5820,14 @@ export const printBeatTheBoxBlank = (
                             <tr style="height: 24px;">
                                 <td style="width: 38%; text-align: right; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                     <div style="font-size: 9px; color: #854d0e; margin-bottom: 2px; font-weight: 700;">FINALINA 3°/4° POSTO • A3 + B4</div>
-                                    <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;A3 + B4</span>
+                                    ${teamSlotBox('A3+B4')}
                                 </td>
                                 <td style="text-align: center; width: 24%; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap;">
-                                    <span class="score-box">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box">&nbsp;</span>
+                                    ${blankScorePair}
                                 </td>
                                 <td style="width: 38%; text-align: left; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                     <div style="font-size: 9px; color: #854d0e; margin-bottom: 2px; font-weight: 700;">FINALINA 3°/4° POSTO • A4 + B3</div>
-                                    <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;A4 + B3</span>
+                                    ${teamSlotBox('A4+B3')}
                                 </td>
                             </tr>
                         </tbody>
@@ -5941,29 +5846,29 @@ export const printBeatTheBoxBlank = (
                             <tr style="height: 24px;">
                                 <td style="width: 38%; text-align: right; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                     <div style="font-size: 9px; color: #64748b; margin-bottom: 2px; font-weight: 600;">1ª Semifinale (Semi A) • A1 + B2</div>
-                                    <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;A1 + B2</span>
+                                    ${teamSlotBox('A1+B2')}
                                 </td>
                                 <td style="text-align: center; width: 24%; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap;">
                                     <div style="font-size: 9px; color: #64748b; margin-bottom: 2px;">Semi A</div>
-                                    <span class="score-box">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box">&nbsp;</span>
+                                    ${blankScorePair}
                                 </td>
                                 <td style="width: 38%; text-align: left; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                     <div style="font-size: 9px; color: #64748b; margin-bottom: 2px; font-weight: 600;">1ª Semifinale (Semi A) • A4 + B3</div>
-                                    <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;A4 + B3</span>
+                                    ${teamSlotBox('A4+B3')}
                                 </td>
                             </tr>
                             <tr style="height: 24px;">
                                 <td style="width: 38%; text-align: right; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                     <div style="font-size: 9px; color: #64748b; margin-bottom: 2px; font-weight: 600;">2ª Semifinale (Semi B) • A2 + B1</div>
-                                    <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;A2 + B1</span>
+                                    ${teamSlotBox('A2+B1')}
                                 </td>
                                 <td style="text-align: center; width: 24%; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap;">
                                     <div style="font-size: 9px; color: #64748b; margin-bottom: 2px;">Semi B</div>
-                                    <span class="score-box">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box">&nbsp;</span>
+                                    ${blankScorePair}
                                 </td>
                                 <td style="width: 38%; text-align: left; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                     <div style="font-size: 9px; color: #64748b; margin-bottom: 2px; font-weight: 600;">2ª Semifinale (Semi B) • A3 + B4</div>
-                                    <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;A3 + B4</span>
+                                    ${teamSlotBox('A3+B4')}
                                 </td>
                             </tr>
                         </tbody>
@@ -5977,14 +5882,14 @@ export const printBeatTheBoxBlank = (
                             <tr style="height: 24px;">
                                 <td style="width: 38%; text-align: right; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                     <div style="font-size: 9px; color: #92400e; margin-bottom: 2px; font-weight: 700;">FINALE 1°/2° POSTO (Vincente Semi A)</div>
-                                    <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;</span>
+                                    ${teamSlotBox()}
                                 </td>
                                 <td style="text-align: center; width: 24%; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap;">
-                                    <span class="score-box">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box">&nbsp;</span>
+                                    ${blankScorePair}
                                 </td>
                                 <td style="width: 38%; text-align: left; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                     <div style="font-size: 9px; color: #92400e; margin-bottom: 2px; font-weight: 700;">FINALE 1°/2° POSTO (Vincente Semi B)</div>
-                                    <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;</span>
+                                    ${teamSlotBox()}
                                 </td>
                             </tr>
                         </tbody>
@@ -5998,14 +5903,14 @@ export const printBeatTheBoxBlank = (
                             <tr style="height: 24px;">
                                 <td style="width: 38%; text-align: right; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                     <div style="font-size: 9px; color: #854d0e; margin-bottom: 2px; font-weight: 700;">FINALINA 3°/4° POSTO (Perdente Semi A)</div>
-                                    <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;</span>
+                                    ${teamSlotBox()}
                                 </td>
                                 <td style="text-align: center; width: 24%; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap;">
-                                    <span class="score-box">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box">&nbsp;</span>
+                                    ${blankScorePair}
                                 </td>
                                 <td style="width: 38%; text-align: left; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                     <div style="font-size: 9px; color: #854d0e; margin-bottom: 2px; font-weight: 700;">FINALINA 3°/4° POSTO (Perdente Semi B)</div>
-                                    <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;</span>
+                                    ${teamSlotBox()}
                                 </td>
                             </tr>
                         </tbody>
@@ -6024,14 +5929,14 @@ export const printBeatTheBoxBlank = (
                             <tr style="height: 24px;">
                                 <td style="width: 38%; text-align: right; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                     <div style="font-size: 9px; color: #92400e; margin-bottom: 2px; font-weight: 700;">1° Box A + Miglior Secondo</div>
-                                    <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;</span>
+                                    <span style="display: inline-block; width: 85%; min-width: 120px; height: 24px; line-height: 24px; padding: 0 8px; border: 1.5px solid #cbd5e1; border-radius: 4px; background: #ffffff; text-align: left; box-sizing: border-box; vertical-align: middle;">&nbsp;</span>
                                 </td>
                                 <td style="text-align: center; width: 24%; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap;">
-                                    <span class="score-box">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box">&nbsp;</span>
+                                    <span class="score-box-blank">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box-blank">&nbsp;</span>
                                 </td>
                                 <td style="width: 38%; text-align: left; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                     <div style="font-size: 9px; color: #92400e; margin-bottom: 2px; font-weight: 700;">1° Box B + 1° Box C</div>
-                                    <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;</span>
+                                    <span style="display: inline-block; width: 85%; min-width: 120px; height: 24px; line-height: 24px; padding: 0 8px; border: 1.5px solid #cbd5e1; border-radius: 4px; background: #ffffff; text-align: left; box-sizing: border-box; vertical-align: middle;">&nbsp;</span>
                                 </td>
                             </tr>
                         </tbody>
@@ -6045,14 +5950,14 @@ export const printBeatTheBoxBlank = (
                             <tr style="height: 24px;">
                                 <td style="width: 38%; text-align: right; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                     <div style="font-size: 9px; color: #854d0e; margin-bottom: 2px; font-weight: 700;">Secondo 2° + Peggior Terzo</div>
-                                    <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;</span>
+                                    <span style="display: inline-block; width: 85%; min-width: 120px; height: 24px; line-height: 24px; padding: 0 8px; border: 1.5px solid #cbd5e1; border-radius: 4px; background: #ffffff; text-align: left; box-sizing: border-box; vertical-align: middle;">&nbsp;</span>
                                 </td>
                                 <td style="text-align: center; width: 24%; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap;">
-                                    <span class="score-box">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box">&nbsp;</span>
+                                    <span class="score-box-blank">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box-blank">&nbsp;</span>
                                 </td>
                                 <td style="width: 38%; text-align: left; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                     <div style="font-size: 9px; color: #854d0e; margin-bottom: 2px; font-weight: 700;">Terzo 2° + Secondo Terzo</div>
-                                    <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;</span>
+                                    <span style="display: inline-block; width: 85%; min-width: 120px; height: 24px; line-height: 24px; padding: 0 8px; border: 1.5px solid #cbd5e1; border-radius: 4px; background: #ffffff; text-align: left; box-sizing: border-box; vertical-align: middle;">&nbsp;</span>
                                 </td>
                             </tr>
                         </tbody>
@@ -6071,29 +5976,29 @@ export const printBeatTheBoxBlank = (
                             <tr style="height: 24px;">
                                 <td style="width: 38%; text-align: right; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                     <div style="font-size: 9px; color: #64748b; margin-bottom: 2px; font-weight: 600;">1° Box A + 2° Box B</div>
-                                    <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;</span>
+                                    <span style="display: inline-block; width: 85%; min-width: 120px; height: 24px; line-height: 24px; padding: 0 8px; border: 1.5px solid #cbd5e1; border-radius: 4px; background: #ffffff; text-align: left; box-sizing: border-box; vertical-align: middle;">&nbsp;</span>
                                 </td>
                                 <td style="text-align: center; width: 24%; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap;">
                                     <div style="font-size: 9px; color: #64748b; margin-bottom: 2px;">Semi A</div>
-                                    <span class="score-box">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box">&nbsp;</span>
+                                    <span class="score-box-blank">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box-blank">&nbsp;</span>
                                 </td>
                                 <td style="width: 38%; text-align: left; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                     <div style="font-size: 9px; color: #64748b; margin-bottom: 2px; font-weight: 600;">1° Box B + 2° Box C</div>
-                                    <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;</span>
+                                    <span style="display: inline-block; width: 85%; min-width: 120px; height: 24px; line-height: 24px; padding: 0 8px; border: 1.5px solid #cbd5e1; border-radius: 4px; background: #ffffff; text-align: left; box-sizing: border-box; vertical-align: middle;">&nbsp;</span>
                                 </td>
                             </tr>
                             <tr style="height: 24px;">
                                 <td style="width: 38%; text-align: right; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                     <div style="font-size: 9px; color: #64748b; margin-bottom: 2px; font-weight: 600;">1° Box C + 2° Box A</div>
-                                    <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;</span>
+                                    <span style="display: inline-block; width: 85%; min-width: 120px; height: 24px; line-height: 24px; padding: 0 8px; border: 1.5px solid #cbd5e1; border-radius: 4px; background: #ffffff; text-align: left; box-sizing: border-box; vertical-align: middle;">&nbsp;</span>
                                 </td>
                                 <td style="text-align: center; width: 24%; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap;">
                                     <div style="font-size: 9px; color: #64748b; margin-bottom: 2px;">Semi B</div>
-                                    <span class="score-box">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box">&nbsp;</span>
+                                    <span class="score-box-blank">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box-blank">&nbsp;</span>
                                 </td>
                                 <td style="width: 38%; text-align: left; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                     <div style="font-size: 9px; color: #64748b; margin-bottom: 2px; font-weight: 600;">Miglior Terzo + Secondo Terzo</div>
-                                    <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;</span>
+                                    <span style="display: inline-block; width: 85%; min-width: 120px; height: 24px; line-height: 24px; padding: 0 8px; border: 1.5px solid #cbd5e1; border-radius: 4px; background: #ffffff; text-align: left; box-sizing: border-box; vertical-align: middle;">&nbsp;</span>
                                 </td>
                             </tr>
                         </tbody>
@@ -6107,14 +6012,14 @@ export const printBeatTheBoxBlank = (
                             <tr style="height: 24px;">
                                 <td style="width: 38%; text-align: right; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                     <div style="font-size: 9px; color: #92400e; margin-bottom: 2px; font-weight: 700;">Vincente Semi A</div>
-                                    <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;</span>
+                                    <span style="display: inline-block; width: 85%; min-width: 120px; height: 24px; line-height: 24px; padding: 0 8px; border: 1.5px solid #cbd5e1; border-radius: 4px; background: #ffffff; text-align: left; box-sizing: border-box; vertical-align: middle;">&nbsp;</span>
                                 </td>
                                 <td style="text-align: center; width: 24%; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap;">
-                                    <span class="score-box">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box">&nbsp;</span>
+                                    <span class="score-box-blank">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box-blank">&nbsp;</span>
                                 </td>
                                 <td style="width: 38%; text-align: left; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                     <div style="font-size: 9px; color: #92400e; margin-bottom: 2px; font-weight: 700;">Vincente Semi B</div>
-                                    <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;</span>
+                                    <span style="display: inline-block; width: 85%; min-width: 120px; height: 24px; line-height: 24px; padding: 0 8px; border: 1.5px solid #cbd5e1; border-radius: 4px; background: #ffffff; text-align: left; box-sizing: border-box; vertical-align: middle;">&nbsp;</span>
                                 </td>
                             </tr>
                         </tbody>
@@ -6128,14 +6033,14 @@ export const printBeatTheBoxBlank = (
                             <tr style="height: 24px;">
                                 <td style="width: 38%; text-align: right; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                     <div style="font-size: 9px; color: #854d0e; margin-bottom: 2px; font-weight: 700;">Perdente Semi A</div>
-                                    <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;</span>
+                                    <span style="display: inline-block; width: 85%; min-width: 120px; height: 24px; line-height: 24px; padding: 0 8px; border: 1.5px solid #cbd5e1; border-radius: 4px; background: #ffffff; text-align: left; box-sizing: border-box; vertical-align: middle;">&nbsp;</span>
                                 </td>
                                 <td style="text-align: center; width: 24%; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap;">
-                                    <span class="score-box">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box">&nbsp;</span>
+                                    <span class="score-box-blank">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box-blank">&nbsp;</span>
                                 </td>
                                 <td style="width: 38%; text-align: left; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                     <div style="font-size: 9px; color: #854d0e; margin-bottom: 2px; font-weight: 700;">Perdente Semi B</div>
-                                    <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;</span>
+                                    <span style="display: inline-block; width: 85%; min-width: 120px; height: 24px; line-height: 24px; padding: 0 8px; border: 1.5px solid #cbd5e1; border-radius: 4px; background: #ffffff; text-align: left; box-sizing: border-box; vertical-align: middle;">&nbsp;</span>
                                 </td>
                             </tr>
                         </tbody>
@@ -6149,14 +6054,14 @@ export const printBeatTheBoxBlank = (
                             <tr style="height: 24px;">
                                 <td style="width: 38%; text-align: right; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                     <div style="font-size: 9px; color: #581c87; margin-bottom: 2px; font-weight: 700;">Peggior Terzo</div>
-                                    <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;</span>
+                                    <span style="display: inline-block; width: 85%; min-width: 120px; height: 24px; line-height: 24px; padding: 0 8px; border: 1.5px solid #cbd5e1; border-radius: 4px; background: #ffffff; text-align: left; box-sizing: border-box; vertical-align: middle;">&nbsp;</span>
                                 </td>
                                 <td style="text-align: center; width: 24%; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap;">
-                                    <span class="score-box">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box">&nbsp;</span>
+                                    <span class="score-box-blank">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box-blank">&nbsp;</span>
                                 </td>
                                 <td style="width: 38%; text-align: left; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                     <div style="font-size: 9px; color: #581c87; margin-bottom: 2px; font-weight: 700;">Peggior Terzo</div>
-                                    <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;</span>
+                                    <span style="display: inline-block; width: 85%; min-width: 120px; height: 24px; line-height: 24px; padding: 0 8px; border: 1.5px solid #cbd5e1; border-radius: 4px; background: #ffffff; text-align: left; box-sizing: border-box; vertical-align: middle;">&nbsp;</span>
                                 </td>
                             </tr>
                         </tbody>
@@ -6178,14 +6083,14 @@ export const printBeatTheBoxBlank = (
                                 <tr style="height: 24px;">
                                     <td style="width: 38%; text-align: right; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                         <div style="font-size: 9px; color: #64748b; margin-bottom: 2px; font-weight: 600;">1° Box ${box1} + 2° Box ${box1}</div>
-                                        <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;</span>
+                                        <span style="display: inline-block; width: 85%; min-width: 120px; height: 24px; line-height: 24px; padding: 0 8px; border: 1.5px solid #cbd5e1; border-radius: 4px; background: #ffffff; text-align: left; box-sizing: border-box; vertical-align: middle;">&nbsp;</span>
                                     </td>
                                     <td style="text-align: center; width: 24%; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap;">
-                                        <span class="score-box">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box">&nbsp;</span>
+                                        <span class="score-box-blank">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box-blank">&nbsp;</span>
                                     </td>
                                     <td style="width: 38%; text-align: left; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                         <div style="font-size: 9px; color: #64748b; margin-bottom: 2px; font-weight: 600;">1° Box ${box2} + 2° Box ${box2}</div>
-                                        <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;</span>
+                                        <span style="display: inline-block; width: 85%; min-width: 120px; height: 24px; line-height: 24px; padding: 0 8px; border: 1.5px solid #cbd5e1; border-radius: 4px; background: #ffffff; text-align: left; box-sizing: border-box; vertical-align: middle;">&nbsp;</span>
                                     </td>
                                 </tr>
                             </tbody>
@@ -6207,14 +6112,14 @@ export const printBeatTheBoxBlank = (
                                 <tr style="height: 24px;">
                                     <td style="width: 38%; text-align: right; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                         <div style="font-size: 9px; color: #92400e; margin-bottom: 2px; font-weight: 700;">Vincitore SF1</div>
-                                        <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;</span>
+                                        <span style="display: inline-block; width: 85%; min-width: 120px; height: 24px; line-height: 24px; padding: 0 8px; border: 1.5px solid #cbd5e1; border-radius: 4px; background: #ffffff; text-align: left; box-sizing: border-box; vertical-align: middle;">&nbsp;</span>
                                     </td>
                                     <td style="text-align: center; width: 24%; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap;">
-                                        <span class="score-box">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box">&nbsp;</span>
+                                        <span class="score-box-blank">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box-blank">&nbsp;</span>
                                     </td>
                                     <td style="width: 38%; text-align: left; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                         <div style="font-size: 9px; color: #92400e; margin-bottom: 2px; font-weight: 700;">Vincitore SF2</div>
-                                        <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;</span>
+                                        <span style="display: inline-block; width: 85%; min-width: 120px; height: 24px; line-height: 24px; padding: 0 8px; border: 1.5px solid #cbd5e1; border-radius: 4px; background: #ffffff; text-align: left; box-sizing: border-box; vertical-align: middle;">&nbsp;</span>
                                     </td>
                                 </tr>
                             </tbody>
@@ -6230,14 +6135,14 @@ export const printBeatTheBoxBlank = (
                                 <tr style="height: 24px;">
                                     <td style="width: 38%; text-align: right; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                         <div style="font-size: 9px; color: #854d0e; margin-bottom: 2px; font-weight: 700;">Perdente SF1</div>
-                                        <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;</span>
+                                        <span style="display: inline-block; width: 85%; min-width: 120px; height: 24px; line-height: 24px; padding: 0 8px; border: 1.5px solid #cbd5e1; border-radius: 4px; background: #ffffff; text-align: left; box-sizing: border-box; vertical-align: middle;">&nbsp;</span>
                                     </td>
                                     <td style="text-align: center; width: 24%; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap;">
-                                        <span class="score-box">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box">&nbsp;</span>
+                                        <span class="score-box-blank">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box-blank">&nbsp;</span>
                                     </td>
                                     <td style="width: 38%; text-align: left; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                         <div style="font-size: 9px; color: #854d0e; margin-bottom: 2px; font-weight: 700;">Perdente SF2</div>
-                                        <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;</span>
+                                        <span style="display: inline-block; width: 85%; min-width: 120px; height: 24px; line-height: 24px; padding: 0 8px; border: 1.5px solid #cbd5e1; border-radius: 4px; background: #ffffff; text-align: left; box-sizing: border-box; vertical-align: middle;">&nbsp;</span>
                                     </td>
                                 </tr>
                             </tbody>
@@ -6263,7 +6168,7 @@ export const printBeatTheBoxBlank = (
                 <tr style="height: 24px;">
                     <td style="width: 38%; text-align: right; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; overflow-wrap: anywhere;">${team1Name}</td>
                     <td style="text-align: center; width: 24%; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap;">
-                        <span class="score-box">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box">&nbsp;</span>
+                        <span class="score-box-blank">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box-blank">&nbsp;</span>
                     </td>
                     <td style="width: 38%; text-align: left; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; overflow-wrap: anywhere;">${team2Name}</td>
                 </tr>
@@ -6618,13 +6523,13 @@ export const printBeatTheBoxComplete = (
         const matchRowHtml = (!match.team1 || !match.team1[0]) ? `
             <tr style="height: 24px;">
                 <td style="width: 38%; text-align: right; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3;">
-                    <span class="score-box" style="width: 85%;">&nbsp;</span>
+                    <span style="display: inline-block; width: 85%; height: 24px; line-height: 24px; padding: 0 8px; border: 1.5px solid #cbd5e1; border-radius: 4px; background: #ffffff; box-sizing: border-box; vertical-align: middle;">&nbsp;</span>
                 </td>
                 <td style="text-align: center; width: 24%; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3;">
-                    <span class="score-box">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box">&nbsp;</span>
+                    <span class="score-box-blank">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box-blank">&nbsp;</span>
                 </td>
                 <td style="width: 38%; text-align: left; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3;">
-                    <span class="score-box" style="width: 85%;">&nbsp;</span>
+                    <span style="display: inline-block; width: 85%; height: 24px; line-height: 24px; padding: 0 8px; border: 1.5px solid #cbd5e1; border-radius: 4px; background: #ffffff; box-sizing: border-box; vertical-align: middle;">&nbsp;</span>
                 </td>
             </tr>
         ` : generateMatchRow(match);
@@ -6756,13 +6661,15 @@ export const printBeatTheBoxComplete = (
      .map((e, idx) => ({ ...e, rank: idx + 1 }));
 
     const individualStandingsHtml = cleanedIndividualStandings.map(entry => {
+        const diffG = entry.gamesWon - entry.gamesLost;
+        const diffColor = diffG >= 0 ? '#059669' : '#dc2626';
         return `
             <tr style="height: 22px;">
-                <td style="text-align: center; width: 10%; font-size: 11px; font-weight: 700; padding: 5px 6px; height: 22px;">${entry.rank}°</td>
+                <td style="text-align: center; width: 10%; font-size: 11px; font-weight: 700; padding: 5px 6px; height: 22px; white-space: nowrap;">${entry.rank}°</td>
                 <td style="width: 45%; font-size: 11px; padding: 5px 6px; height: 22px;">${escapeHtml(entry.player.name)} ${escapeHtml(entry.player.surname)}</td>
                 <td style="text-align: center; width: 15%; font-size: 11px; padding: 5px 6px; height: 22px; white-space: nowrap;">${entry.gamesWon}</td>
                 <td style="text-align: center; width: 15%; font-size: 11px; padding: 5px 6px; height: 22px; white-space: nowrap;">${entry.gamesLost}</td>
-                <td style="text-align: center; width: 15%; font-size: 11px; padding: 5px 6px; height: 22px;">${entry.winPercentage.toFixed(1)}%</td>
+                <td style="text-align: center; width: 15%; font-size: 11px; padding: 5px 6px; height: 22px; font-weight: 700; color: ${diffColor}; white-space: nowrap;">${diffG > 0 ? '+' : ''}${diffG}</td>
             </tr>
         `;
     }).join('');
@@ -6812,21 +6719,6 @@ export const printBeatTheBoxComplete = (
                 line-height: 1.3;
             }
             tr:nth-child(even) { background-color: #f8fafc; }
-            .score-box {
-                border: 1.5px solid #cbd5e1 !important;
-                border-radius: 4px !important;
-                padding: 3px 10px !important;
-                display: inline-block !important;
-                font-size: 12px !important;
-                background: #ffffff !important;
-                background-color: #ffffff !important;
-                color: #0f172a !important;
-                min-width: 20px !important;
-                text-align: center !important;
-                font-weight: 600 !important;
-                -webkit-print-color-adjust: exact !important;
-                print-color-adjust: exact !important;
-            }
             .score-box-blank {
                 display: inline-block !important;
                 width: 28px !important;
@@ -6879,7 +6771,7 @@ export const printBeatTheBoxComplete = (
                         <th style="background: #ecfdf5; color: #065f46; text-align: left; font-size: 10px; padding: 5px 6px; width: 45%;">Giocatore</th>
                         <th style="background: #ecfdf5; color: #065f46; text-align: center; font-size: 10px; padding: 5px 6px; width: 15%;">Games V</th>
                         <th style="background: #ecfdf5; color: #065f46; text-align: center; font-size: 10px; padding: 5px 6px; width: 15%;">Games P</th>
-                        <th style="background: #ecfdf5; color: #065f46; text-align: center; font-size: 10px; padding: 5px 6px; width: 15%;">% Vitt.</th>
+                        <th style="background: #ecfdf5; color: #065f46; text-align: center; font-size: 10px; padding: 5px 6px; width: 15%;">Diff Games</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -6962,7 +6854,7 @@ export const printCustomTournamentBlank = (
                         ${roundBadge}${team1Name}
                     </td>
                     <td style="text-align: center; width: 24%; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap;">
-                        <span class="score-box">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box">&nbsp;</span>
+                        <span class="score-box-blank">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box-blank">&nbsp;</span>
                     </td>
                     <td style="width: 38%; text-align: left; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; overflow-wrap: anywhere;">
                         ${team2Name}
@@ -7052,14 +6944,14 @@ export const printCustomTournamentBlank = (
                             <tr style="height: 24px;">
                                 <td style="width: 38%; text-align: right; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                     <div style="font-size: 9px; color: #64748b; margin-bottom: 2px;">QF${qNum} - Squadra A</div>
-                                    <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;</span>
+                                    <span style="display: inline-block; width: 85%; min-width: 120px; height: 24px; line-height: 24px; padding: 0 8px; border: 1.5px solid #cbd5e1; border-radius: 4px; background: #ffffff; text-align: left; box-sizing: border-box; vertical-align: middle;">&nbsp;</span>
                                 </td>
                                 <td style="text-align: center; width: 24%; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap;">
-                                    <span class="score-box">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box">&nbsp;</span>
+                                    <span class="score-box-blank">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box-blank">&nbsp;</span>
                                 </td>
                                 <td style="width: 38%; text-align: left; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                     <div style="font-size: 9px; color: #64748b; margin-bottom: 2px;">QF${qNum} - Squadra B</div>
-                                    <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">&nbsp;</span>
+                                    <span style="display: inline-block; width: 85%; min-width: 120px; height: 24px; line-height: 24px; padding: 0 8px; border: 1.5px solid #cbd5e1; border-radius: 4px; background: #ffffff; text-align: left; box-sizing: border-box; vertical-align: middle;">&nbsp;</span>
                                 </td>
                             </tr>
                         `).join('')}
@@ -7096,7 +6988,7 @@ export const printCustomTournamentBlank = (
                                 <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">${sf1Team1Box}</span>
                             </td>
                             <td style="text-align: center; width: 24%; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap;">
-                                <span class="score-box">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box">&nbsp;</span>
+                                <span class="score-box-blank">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box-blank">&nbsp;</span>
                             </td>
                             <td style="width: 38%; text-align: left; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                 <div style="font-size: 9px; color: #64748b; margin-bottom: 2px; font-weight: 600;">${sf1Team2Label}</div>
@@ -7109,7 +7001,7 @@ export const printCustomTournamentBlank = (
                                 <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">${sf2Team1Box}</span>
                             </td>
                             <td style="text-align: center; width: 24%; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap;">
-                                <span class="score-box">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box">&nbsp;</span>
+                                <span class="score-box-blank">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box-blank">&nbsp;</span>
                             </td>
                             <td style="width: 38%; text-align: left; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                 <div style="font-size: 9px; color: #64748b; margin-bottom: 2px; font-weight: 600;">${sf2Team2Label}</div>
@@ -7168,7 +7060,7 @@ export const printCustomTournamentBlank = (
                                 <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">${fin1Team1Box}</span>
                             </td>
                             <td style="text-align: center; width: 24%; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap;">
-                                <span class="score-box">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box">&nbsp;</span>
+                                <span class="score-box-blank">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box-blank">&nbsp;</span>
                             </td>
                             <td style="width: 38%; text-align: left; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                 <div style="font-size: 9px; color: #b45309; margin-bottom: 2px; font-weight: 700;">${fin1Team2Label}</div>
@@ -7181,7 +7073,7 @@ export const printCustomTournamentBlank = (
                                 <span class="score-box" style="width: 85%; min-width: 120px; text-align: left;">${fin2Team1Box}</span>
                             </td>
                             <td style="text-align: center; width: 24%; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap;">
-                                <span class="score-box">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box">&nbsp;</span>
+                                <span class="score-box-blank">&nbsp;</span> <span style="color: #94a3b8; font-weight: bold;">-</span> <span class="score-box-blank">&nbsp;</span>
                             </td>
                             <td style="width: 38%; text-align: left; font-size: 11px; padding: 5px 6px; height: 24px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                 <div style="font-size: 9px; color: #78350f; margin-bottom: 2px; font-weight: 700;">${fin2Team2Label}</div>
@@ -7485,15 +7377,18 @@ export const printCustomTournamentComplete = (
     ).sort((a, b) => (b.gamesWon - b.gamesLost) - (a.gamesWon - a.gamesLost))
      .map((e, idx) => ({ ...e, rank: idx + 1 }));
 
-    const individualStandingsHtml = cleanedIndividualStandings.map(entry => `
+    const individualStandingsHtml = cleanedIndividualStandings.map(entry => {
+        const diffG = entry.gamesWon - entry.gamesLost;
+        const diffColor = diffG >= 0 ? '#059669' : '#dc2626';
+        return `
         <tr style="height: 20px;">
-            <td style="text-align: center; width: 10%; font-size: 11px; font-weight: 700; padding: 5px 6px; height: 24px;">${entry.rank}°</td>
+            <td style="text-align: center; width: 10%; font-size: 11px; font-weight: 700; padding: 5px 6px; height: 24px; white-space: nowrap;">${entry.rank}°</td>
             <td style="width: 50%; font-size: 11px; padding: 5px 6px; height: 24px; font-weight: ${entry.rank <= 3 ? '700' : 'normal'};">${escapeHtml(entry.player.name)} ${escapeHtml(entry.player.surname)}</td>
             <td style="text-align: center; width: 15%; font-size: 11px; padding: 5px 6px; height: 24px; white-space: nowrap; font-weight: 600;">${entry.gamesWon}</td>
             <td style="text-align: center; width: 15%; font-size: 11px; padding: 5px 6px; height: 24px; white-space: nowrap; color: #64748b;">${entry.gamesLost}</td>
-            <td style="text-align: center; width: 10%; font-size: 11px; padding: 5px 6px; height: 24px; font-weight: 700; color: #059669;">${entry.winPercentage ? entry.winPercentage.toFixed(1) : '0.0'}%</td>
+            <td style="text-align: center; width: 10%; font-size: 11px; padding: 5px 6px; height: 24px; font-weight: 700; color: ${diffColor}; white-space: nowrap;">${diffG > 0 ? '+' : ''}${diffG}</td>
         </tr>
-    `).join('');
+    `; }).join('');
 
     const content = `
         <style>
@@ -7534,7 +7429,7 @@ export const printCustomTournamentComplete = (
                         <th style="background: #059669; color: white; font-size: 10px; padding: 5px 6px; height: 24px; width: 50%; text-align: left;">Giocatore</th>
                         <th style="background: #059669; color: white; text-align: center; font-size: 10px; padding: 5px 6px; height: 24px; width: 15%;">Games V</th>
                         <th style="background: #059669; color: white; text-align: center; font-size: 10px; padding: 5px 6px; height: 24px; width: 15%;">Games P</th>
-                        <th style="background: #059669; color: white; text-align: center; font-size: 10px; padding: 5px 6px; height: 24px; width: 10%;">% Vitt.</th>
+                        <th style="background: #059669; color: white; text-align: center; font-size: 10px; padding: 5px 6px; height: 24px; width: 10%;">Diff Games</th>
                     </tr>
                 </thead>
                 <tbody>

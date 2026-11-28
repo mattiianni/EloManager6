@@ -2035,7 +2035,8 @@ app.post('/api/tournaments/starting-elos', async (req, res) => {
 // GET /api/players/search - Search for players with similarity >= 70%
 app.get('/api/players/search', async (req, res) => {
     try {
-        const { name, surname, workspaceId } = req.query;
+        const { name, surname } = req.query;
+        const workspaceId = req.workspaceId;
         if (!name || !surname || !workspaceId) {
             return res.status(400).json({ message: 'Missing query parameters' });
         }
@@ -2568,8 +2569,9 @@ app.put('/api/tournaments/series/name', async (req, res) => {
 
         await sql`
             UPDATE tournaments 
-            SET giornata_name = ${newName}
-            WHERE (giornata_name = ${oldName} OR name = ${oldName})
+            SET giornata_name = ${newName},
+                parent_tournament_name = CASE WHEN parent_tournament_name = ${oldName} THEN ${newName} ELSE parent_tournament_name END
+            WHERE (giornata_name = ${oldName} OR name = ${oldName} OR parent_tournament_name = ${oldName})
             AND workspace_id = ${req.workspaceId}
         `;
 
@@ -2605,11 +2607,39 @@ app.delete('/api/tournaments', async (req, res) => {
             const rootId = currentTournament.team_tournament_root_id || currentTournament.id;
             const isRoot = String(rootId) === String(currentTournament.id) && !currentTournament.giornata_name;
 
-            // Root delete: remove the whole team tournament series.
+            // Root delete: revert all matchday ELOs and remove the whole team tournament series.
             if (isRoot) {
+                const allMatchdays = await sql`
+                    SELECT id
+                    FROM team_tournament_matchdays
+                    WHERE team_tournament_id = ${rootId}
+                       OR tournament_day_id IN (
+                           SELECT id FROM tournaments
+                           WHERE (team_tournament_root_id = ${rootId} OR id = ${rootId})
+                             AND workspace_id = ${req.workspaceId}
+                       )
+                `;
+                for (const md of allMatchdays) {
+                    const mdEloHistory = await sql`
+                        SELECT player_id, delta
+                        FROM elo_history
+                        WHERE event_id = ${md.id} AND type = 'team_tournament_matchday' AND workspace_id = ${req.workspaceId}
+                    `;
+                    for (const h of mdEloHistory) {
+                        const cur = await sql`SELECT current_elo FROM players WHERE id = ${h.player_id} AND workspace_id = ${req.workspaceId}`;
+                        if (cur.length > 0) {
+                            await sql`
+                                UPDATE players
+                                SET current_elo = ${cur[0].current_elo - h.delta}
+                                WHERE id = ${h.player_id} AND workspace_id = ${req.workspaceId}
+                            `;
+                        }
+                    }
+                    await sql`DELETE FROM elo_history WHERE event_id = ${md.id} AND type = 'team_tournament_matchday' AND workspace_id = ${req.workspaceId}`;
+                }
                 await sql`
                     DELETE FROM tournaments
-                    WHERE id = ${currentTournament.id}
+                    WHERE (team_tournament_root_id = ${rootId} OR id = ${currentTournament.id})
                       AND workspace_id = ${req.workspaceId}
                 `;
                 return res.json({ message: 'Team tournament deleted successfully' });
@@ -2668,11 +2698,18 @@ app.delete('/api/tournaments', async (req, res) => {
 
         let totalReverted = 0;
 
-        // Revert ELO changes for tournament (all matches use tournamentId as event_id)
+        // Revert ELO changes for tournament (normal tournament or team tournament matchday)
         const eloHistoryResult = await sql`
-            SELECT player_id, elo_before, elo_after, delta
+            SELECT id, player_id, elo_before, elo_after, delta
             FROM elo_history
-            WHERE event_id = ${id} AND type = 'tournament' AND workspace_id = ${req.workspaceId}
+            WHERE workspace_id = ${req.workspaceId}
+              AND (
+                  (event_id = ${id} AND type = 'tournament')
+                  OR (
+                      type = 'team_tournament_matchday'
+                      AND event_id IN (SELECT id FROM team_tournament_matchdays WHERE tournament_day_id = ${id})
+                  )
+              )
         `;
         
         logger.debug("ELO history records found for tournament", { tournamentId: id, count: eloHistoryResult.length });
@@ -2681,8 +2718,9 @@ app.delete('/api/tournaments', async (req, res) => {
         for (const history of eloHistoryResult) {
             // Get current ELO of the player
             const currentPlayerResult = await sql`
-                SELECT current_elo FROM players WHERE id = ${history.player_id}
+                SELECT current_elo FROM players WHERE id = ${history.player_id} AND workspace_id = ${req.workspaceId}
             `;
+            if (currentPlayerResult.length === 0) continue;
             const currentElo = currentPlayerResult[0].current_elo;
             
             // Calculate new ELO by subtracting the delta from this tournament
@@ -2699,7 +2737,17 @@ app.delete('/api/tournaments', async (req, res) => {
         }
 
         // Delete ELO history for the tournament
-        await sql`DELETE FROM elo_history WHERE event_id = ${id} AND type = 'tournament' AND workspace_id = ${req.workspaceId}`;
+        await sql`
+            DELETE FROM elo_history
+            WHERE workspace_id = ${req.workspaceId}
+              AND (
+                  (event_id = ${id} AND type = 'tournament')
+                  OR (
+                      type = 'team_tournament_matchday'
+                      AND event_id IN (SELECT id FROM team_tournament_matchdays WHERE tournament_day_id = ${id})
+                  )
+              )
+        `;
 
         // Using ON DELETE CASCADE on the matches table will automatically delete them
         await sql`DELETE FROM tournaments WHERE id = ${id} AND workspace_id = ${req.workspaceId};`;
@@ -2782,14 +2830,22 @@ app.delete('/api/tournaments/series', async (req, res) => {
             const eloHistoryResult = await sql`
                 SELECT player_id, elo_before, elo_after, delta
                 FROM elo_history
-                WHERE event_id = ${id} AND type = 'tournament' AND workspace_id = ${req.workspaceId}
+                WHERE workspace_id = ${req.workspaceId}
+                  AND (
+                      (event_id = ${id} AND type = 'tournament')
+                      OR (
+                          type = 'team_tournament_matchday'
+                          AND event_id IN (SELECT id FROM team_tournament_matchdays WHERE tournament_day_id = ${id})
+                      )
+                  )
             `;
             
             for (const history of eloHistoryResult) {
                 allPlayerIdsToCheck.add(history.player_id);
                 const currentPlayerResult = await sql`
-                    SELECT current_elo FROM players WHERE id = ${history.player_id}
+                    SELECT current_elo FROM players WHERE id = ${history.player_id} AND workspace_id = ${req.workspaceId}
                 `;
+                if (currentPlayerResult.length === 0) continue;
                 const currentElo = currentPlayerResult[0].current_elo;
                 const newElo = currentElo - history.delta;
                 
@@ -2801,7 +2857,17 @@ app.delete('/api/tournaments/series', async (req, res) => {
                 totalReverted++;
             }
 
-            await sql`DELETE FROM elo_history WHERE event_id = ${id} AND type = 'tournament' AND workspace_id = ${req.workspaceId}`;
+            await sql`
+                DELETE FROM elo_history
+                WHERE workspace_id = ${req.workspaceId}
+                  AND (
+                      (event_id = ${id} AND type = 'tournament')
+                      OR (
+                          type = 'team_tournament_matchday'
+                          AND event_id IN (SELECT id FROM team_tournament_matchdays WHERE tournament_day_id = ${id})
+                      )
+                  )
+            `;
             
             // Collect players from matches before CASCADE deletes them
             const matchPlayers = await sql`
