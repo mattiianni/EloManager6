@@ -17,6 +17,11 @@ Aggiunte dopo i problemi delle release 6.12.4-6.12.10 (stampa iOS rotta, Torneo 
 9. **Regola Mandatory Coerenza Grafica e di Stile delle Stampe**:
    - Ogni nuova implementazione o aggiornamento delle stampe deve avere tassativamente le caratteristiche di quelle già esistenti. Tutte le stampe dell'applicazione devono essere perfettamente coerenti tra di loro, senza inventare nuovi stili o varianti non autorizzate. Il riferimento assoluto di stile per layout, intestazioni, tabelle, colori, bordi, font e footer è la stampa **"Beat the Box"**.
 
+## 6.13.8 — 2026-11-28
+### Corretto
+- **Form (Ultimi Match) in Statistiche**: ripristinati i pallini colorati per le ultime partite giocate (verde smeraldo per le vittorie, rosso per le sconfitte) al posto della notazione testuale "V P V". Layout aggiornato con tabulatore allineato a destra (`justify-between`), con il nome del giocatore a sinistra e i pallini ancorati sul margine destro della card. Allineata con la stessa impostazione anche la stampa PDF delle statistiche.
+- **Risoluzione alone semitrasparente/blur in alto nella PWA**: rimosso `sticky top-0` e `transition-all` dall'header principale impostando `relative shrink-0`, disattivando così l'effetto di compositing scroll-edge frosted glass applicato automaticamente da WebKit iOS. Allineato `theme-color` in `index.html`, `manifest.json` e `vite.config.ts` al bianco `#FFFFFF` in modalità chiara per combaciare perfettamente con il colore dell'header senza gradienti di raccordo.
+
 ## 6.13.7 — 2026-11-28
 ### Corretto
 - **Stampe PDF Statistiche Torneo**: risolto il problema di pagine quasi interamente bianche su iPhone, iPad e AirPrint. Sostituita la griglia CSS fragile (`.info-grid`, `.stat-grid`, `.award-grid`) con tabelle native (`table.layout-grid-table`) dotate di stili inline e colori espliciti `!important`, eliminando la direttiva `@media print` nidificata che annullava i testi su iOS Safari.

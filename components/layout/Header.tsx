@@ -16,7 +16,7 @@ const Header: React.FC<HeaderProps> = ({ toggleSidebar, isSidebarOpen, theme, to
 
     return (
          <header 
-             className="sticky top-0 z-20 flex items-center justify-between px-4 bg-white dark:bg-[#111827] border-b border-slate-200/80 dark:border-white/10 transition-all"
+             className="relative shrink-0 z-20 flex items-center justify-between px-4 bg-white dark:bg-[#111827] border-b border-slate-200/80 dark:border-white/10"
              style={{
                  height: 'calc(75px + env(safe-area-inset-top, 0px))',
                  paddingTop: 'calc(5px + env(safe-area-inset-top, 0px))',

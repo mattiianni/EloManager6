@@ -5474,11 +5474,21 @@ export const printTournamentStatistics = (stats: any) => {
     ).join('');
 
     // Nuove statistiche
-    const formEntries = stats.form.slice(0, 5).map((e: any, i: number) =>
-        e.form !== 'N/A'
-            ? `<div class="stat-card-entry">${i+1}. ${escapeHtml(e.player.name)} ${escapeHtml(e.player.surname)} (${escapeHtml(e.form)})</div>`
-            : '<div class="stat-card-entry" style="color: #94a3b8;">(in attesa di dati ulteriori)</div>'
-    ).join('');
+    const formEntries = stats.form.slice(0, 5).map((e: any, i: number) => {
+        if (e.form !== 'N/A') {
+            const results = (e.form || '').split('').filter((c: string) => c === 'V' || c === 'P');
+            const dotsHtml = results.map((r: string) => `
+                <span style="display: inline-block; width: 9px; height: 9px; border-radius: 50%; background-color: ${r === 'V' ? '#16a34a' : '#dc2626'}; margin-left: 3px;"></span>
+            `).join('');
+            return `
+                <div class="stat-card-entry" style="display: flex; justify-content: space-between; align-items: center; padding: 2px 0;">
+                    <span style="font-size: 11px; font-weight: 600; color: #1e293b;">${i+1}. ${escapeHtml(e.player.name)} ${escapeHtml(e.player.surname)}</span>
+                    <span style="white-space: nowrap; display: inline-flex; align-items: center;">${dotsHtml}</span>
+                </div>
+            `;
+        }
+        return '<div class="stat-card-entry" style="color: #94a3b8;">(in attesa di dati ulteriori)</div>';
+    }).join('');
 
     const clutchEntries = stats.clutchPerformance.slice(0, 3).map((e: any, i: number) =>
         e.clutchMatches > 0

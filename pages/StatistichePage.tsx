@@ -2072,13 +2072,34 @@ const StatistichePage: React.FC = () => {
                                             <StatCard
                                                 title="Form (Ultimi Match)"
                                                 icon={<SFIcon name="chart.bar.fill" size={14} />}
-                                                entries={stats.form.length > 0
-                                                    ? stats.form.map(f =>
-                                                        `${f.player.name} ${f.player.surname} (${f.form})`
-                                                    )
-                                                    : ['(in attesa di dati ulteriori)']
-                                                }
-                                            />
+                                            >
+                                                {stats.form.length > 0 ? (
+                                                    stats.form.map((f, idx) => {
+                                                        const results = (f.form || '').split('').filter(c => c === 'V' || c === 'P');
+                                                        return (
+                                                            <div key={idx} className="flex items-center justify-between py-1">
+                                                                <span className="truncate pr-2 font-medium">
+                                                                    {idx + 1}. {f.player.name} {f.player.surname}
+                                                                </span>
+                                                                <div className="flex items-center gap-1.5 shrink-0" title={results.map(r => r === 'V' ? 'Vittoria' : 'Sconfitta').join(' - ')}>
+                                                                    {results.map((r, i) => (
+                                                                        <span
+                                                                            key={i}
+                                                                            className={`inline-block w-3.5 h-3.5 rounded-full ${
+                                                                                r === 'V'
+                                                                                    ? 'bg-emerald-500 dark:bg-emerald-400'
+                                                                                    : 'bg-rose-500 dark:bg-rose-400'
+                                                                            }`}
+                                                                        />
+                                                                    ))}
+                                                                </div>
+                                                            </div>
+                                                        );
+                                                    })
+                                                ) : (
+                                                    <div className="text-gray-400 dark:text-gray-500">(in attesa di dati ulteriori)</div>
+                                                )}
+                                            </StatCard>
                                             <StatCard
                                                 title="Clutch Performance"
                                                 icon={<SFIcon name="target" size={14} />}
@@ -2178,14 +2199,19 @@ const StatBox: React.FC<{ label: string; value: string }> = ({ label, value }) =
     </div>
 );
 
-const StatCard: React.FC<{ title: string; entries: string[]; icon?: React.ReactNode }> = ({ title, entries, icon }) => (
+const StatCard: React.FC<{
+    title: string;
+    entries?: string[];
+    icon?: React.ReactNode;
+    children?: React.ReactNode;
+}> = ({ title, entries, icon, children }) => (
     <div className="rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden bg-white dark:bg-gray-800">
         <div className="px-4 py-2 border-b border-gray-100 dark:border-gray-700 text-gray-900 dark:text-white text-sm font-bold flex items-center gap-2">
             {icon}
             <span>{title}</span>
         </div>
         <div className="p-4 space-y-1 text-sm text-gray-800 dark:text-gray-200">
-            {entries.map((entry, idx) => (
+            {children ? children : entries?.map((entry, idx) => (
                 <div key={idx}>{idx + 1}. {entry}</div>
             ))}
         </div>
