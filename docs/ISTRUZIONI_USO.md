@@ -1,6 +1,6 @@
-# Istruzioni d'uso (v6.14.1)
+# Istruzioni d'uso (v6.14.2)
 
-Guida pratica, allineata all'interfaccia e al comportamento attuali di Padel ELO Manager (versione `v6.14.1`, `Dic 2026`).
+Guida pratica, allineata all'interfaccia e al comportamento attuali di Padel ELO Manager (versione `v6.14.2`, `Dic 2026`).
 
 ## Indice
 
@@ -84,7 +84,7 @@ In alto puoi passare da una modalità all'altra:
 - **Coppie Fisse**: selezioni i partecipanti, scegli come formare le coppie (casuale, bilanciato, teste di serie o manuale) e confermi.
 - **Giocatori Singoli**: scegli quanti partecipanti ci sono e chi sono. Il Messicano richiede un multiplo di 4 (8, 12, 16, 20 o 24); gli altri formati accettano 4, 5, 6, 7, 8 o più giocatori. L'app propone solo i formati adatti ai singoli:
   - **Messicano**: coppie che cambiano a ogni turno (vedi sotto)
-  - **Americano**: rotazione continua su tutti i campi. Il calendario fa riposare tutti in modo equo, cambia sempre compagno finché ce ne sono di nuovi e distribuisce gli avversari, così si gioca con e contro il maggior numero possibile di persone
+  - **Americano**: rotazione continua su tutti i campi. Il calendario fa riposare tutti in modo equo, cambia sempre compagno finché ce ne sono di nuovi e distribuisce gli avversari, così si gioca con e contro il maggior numero possibile di persone.
   - **Torneo Libero**: partite a piacimento, scegli tu i quattro giocatori di ogni partita (ogni giocatore compare una sola volta nei menu)
   - **Box (Beat the Box singoli)**: i giocatori sono distribuiti a teste di serie secondo l'ELO, in modo che le prime due teste di serie non finiscano nello stesso box
   - **Crea Torneo Personale**

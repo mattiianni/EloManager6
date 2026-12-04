@@ -17,7 +17,7 @@ Aggiunte dopo i problemi delle release 6.12.4-6.12.10 (stampa iOS rotta, Torneo 
 9. **Regola Mandatory Coerenza Grafica e di Stile delle Stampe**:
    - Ogni nuova implementazione o aggiornamento delle stampe deve avere tassativamente le caratteristiche di quelle già esistenti. Tutte le stampe dell'applicazione devono essere perfettamente coerenti tra di loro, senza inventare nuovi stili o varianti non autorizzate. Il riferimento assoluto di stile per layout, intestazioni, tabelle, colori, bordi, font e footer è la stampa **"Beat the Box"**.
 
-## Non ancora rilasciato
+## 6.14.2 — 2026-12-05
 ### Modificato
 - **Americano, calendario più equilibrato** (solo giornate nuove: quelle già salvate restano come sono).
   Formato **FROZEN** modificato su richiesta esplicita di Mattia Ianniello (04/12/2026): "compagni e avversari",
