@@ -5,7 +5,7 @@ import { APP_VERSION } from '../../constants.ts';
 import Button from '../ui/Button.tsx';
 
 const SplashScreen: React.FC = () => {
-    const { login } = useAuth();
+    const { login, notice } = useAuth();
     const [digits, setDigits] = useState<string[]>(['', '', '', '', '', '']);
     const [error, setError] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(false);
@@ -129,6 +129,14 @@ const SplashScreen: React.FC = () => {
                             />
                         ))}
                     </div>
+
+                    {notice && !error && (
+                        <div className="mt-4 text-center">
+                            <p role="status" className="text-xs font-semibold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800/40 px-3 py-2 rounded-xl">
+                                {notice}
+                            </p>
+                        </div>
+                    )}
 
                     {error && (
                         <div className="mt-4 text-center">

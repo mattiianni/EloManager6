@@ -109,7 +109,7 @@ async function apiRequest<T>(url: string, options: RequestInit = {}): Promise<T>
     return response.json();
 }
 
-export const PadelStoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+export const PadelStoreProvider: React.FC<{ children: React.ReactNode; bootstrapUrl?: string }> = ({ children, bootstrapUrl = '/api/data' }) => {
     const [players, setPlayers] = useState<Player[]>([]);
     const [ghostPlayers, setGhostPlayers] = useState<(Player & { isDeleted?: boolean })[]>([]);
     const [matches, setMatches] = useState<Match[]>([]);
@@ -133,7 +133,7 @@ export const PadelStoreProvider: React.FC<{ children: React.ReactNode }> = ({ ch
                 matches: Match[];
                 tournaments: Tournament[];
                 eloHistory: EloHistoryEntry[];
-            }>('/api/data');
+            }>(bootstrapUrl);
 
             // Risposta superata da una richiesta più recente: ignorala (evita stato vecchio sopra quello nuovo)
             if (fetchSeq !== fetchSeqRef.current) return;
@@ -162,7 +162,7 @@ export const PadelStoreProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         } finally {
             if (fetchSeq === fetchSeqRef.current) setLoading(false);
         }
-    }, []);
+    }, [bootstrapUrl]);
 
     useEffect(() => {
         fetchData();

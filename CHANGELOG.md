@@ -17,6 +17,37 @@ Aggiunte dopo i problemi delle release 6.12.4-6.12.10 (stampa iOS rotta, Torneo 
 9. **Regola Mandatory Coerenza Grafica e di Stile delle Stampe**:
    - Ogni nuova implementazione o aggiornamento delle stampe deve avere tassativamente le caratteristiche di quelle già esistenti. Tutte le stampe dell'applicazione devono essere perfettamente coerenti tra di loro, senza inventare nuovi stili o varianti non autorizzate. Il riferimento assoluto di stile per layout, intestazioni, tabelle, colori, bordi, font e footer è la stampa **"Beat the Box"**.
 
+## 6.14.0 — 2026-12-04
+### Aggiunto
+- **Sessione breve** (Pannello Admin → tab "Sessione breve", "Sessioni" su iPhone): l'admin crea un codice di 6 cifre e un
+  link legati a UNA giornata (non al torneo) di qualsiasi workspace, validi 6 (predefinito), 12 o 24 ore. Chi entra con il
+  codice (schermata iniziale) o apre il link (si apre nel browser, senza installare l'app) vede solo quella giornata in
+  una schermata minima: inserisce i risultati, calcola le fasi (anche Bypass / Modifica), completa la giornata (ELO
+  applicato come sempre dal server) e stampa il riepilogo. Dopo il completamento la giornata è in sola lettura.
+  Avviso 15 minuti prima della scadenza, poi uscita automatica (i risultati salvati restano). L'admin vede le sessioni
+  attive con lo stato della giornata e può revocarle subito. Tutti i formati, Torneo a Squadre incluso.
+- Server: tabella `short_sessions` separata dai codici di accesso; permessi della sessione "nega di default"
+  (`utils/sessionScope.js`): solo la giornata concessa, nessun'altra lettura o scrittura; stato letto dal DB a ogni
+  richiesta (revoca immediata); token di sessione che scade con la sessione; link con token casuale salvato come
+  impronta; voci di audit (creazione, revoca, ingresso, tentativi falliti, completamento).
+### Modificato
+- I codici di accesso devono essere unici tra quelli attivi (prima due codici uguali potevano coesistere e al login
+  vinceva il primo); lo stesso vale per i codici delle sessioni brevi. Un codice scaduto o revocato torna libero.
+- Su Vercel il limite dei tentativi di accesso riconosce l'IP reale di ogni dispositivo (`trust proxy`): prima era
+  probabilmente condiviso da tutti gli utenti. Scelta esplicita dell'utente; da verificare dopo il deploy.
+- La stampa del riepilogo di una giornata è stata spostata da Tornei in un modulo condiviso
+  (`services/tournamentPrintDispatcher.ts`) senza cambiarne il risultato; la usano Tornei e la sessione breve.
+- Il limite dei tentativi di accesso conta solo i tentativi falliti: più telefoni dello stesso circolo possono entrare
+  con il codice senza bloccarsi a vicenda.
+### Corretto
+- Sicurezza (difetto preesistente): un indirizzo API scritto in maiuscolo (es. `/API/matches`) raggiungeva il server
+  senza il controllo di accesso. Ora ogni richiesta API passa dal controllo, indipendentemente da maiuscole e minuscole.
+- Sessione breve: le richieste senza credenziali (es. i log della console che `index.html` inoltra al server) non
+  chiudono più la sessione; trovato nella prova dal vivo del 04/12/2026 su un workspace di test poi eliminato.
+- Sessione breve con più dispositivi: due "Completa" quasi contemporanei non applicano più l'ELO due volte (il
+  secondo riceve "giornata già completata"); una partita di fase già presente senza risultato riceve il risultato
+  inviato dall'altro dispositivo invece di ignorarlo.
+
 ## 6.13.9 — 2026-12-04
 ### Corretto
 - Beat the Box, ripresa delle fasi finali (Tornei/Risultati): nuova logica unica e testata (`planBeatBoxResume`).

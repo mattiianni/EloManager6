@@ -210,11 +210,12 @@ paragraph('Se il documento non si apre, controlla che il browser non blocchi i p
 
 // 11. Admin
 sectionHeader('11. Admin');
-paragraph('Se il codice ha privilegi di amministratore, in Admin trovi quattro sezioni:');
+paragraph('Se il codice ha privilegi di amministratore, in Admin trovi cinque sezioni:');
 bullet('Workspace', 'Crei i circoli, li attivi o disattivi e puoi entrare in un circolo (impersonificazione). Nella stessa pagina trovi "Ricalcola ELO" (allinea i valori correnti allo storico, per tutti i circoli) e il ricalcolo completo: sono operazioni delicate, usale solo se sai che servono.');
 bullet('Accessi', 'Generi e disattivi i codici di accesso, con scadenza facoltativa. Quando disponibile, vedi il codice in chiaro.');
 bullet('Invia dati', 'Copi un torneo da un circolo a un altro. L\'operazione è atomica: o viene copiato tutto, oppure niente.');
 bullet('Audit Log', 'Consulti gli ultimi accessi e le operazioni registrate.');
+bullet('Sessione breve', 'Su iPhone "Sessioni". Permetti a chi è in campo, anche senza l\'app installata, di completare una giornata. Scegli la giornata, scrivi un codice di 6 cifre e la durata (6, 12 o 24 ore), poi "Crea sessione": ottieni il codice e un link da condividere (il link si vede solo in quel momento). Chi entra vede solo quella giornata: inserisce i risultati, calcola le fasi (anche "Bypass / Modifica"), completa la giornata e stampa il riepilogo. Dopo il completamento la giornata non è più modificabile. Avviso 15 minuti prima della scadenza; dall\'elenco puoi revocare il codice in qualsiasi momento.');
 
 doc.end();
 console.log('Generated:', outPath);

@@ -278,9 +278,11 @@ interface MatchesPageProps {
  setTournamentToOpen?: (id: string | null) => void;
  onNavigateToTeamTournamentMatchdayResults?: (tournamentDayId: string) => void;
  setActivePage?: (page: string) => void;
+ /** Sessione breve: mostra solo i flussi della giornata concessa (niente elenco tornei né inserimento singolo). */
+ sessionMode?: boolean;
 }
 
-const MatchesPage: React.FC<MatchesPageProps> = ({ tournamentToOpen, setTournamentToOpen, onNavigateToTeamTournamentMatchdayResults, setActivePage }) => {
+const MatchesPage: React.FC<MatchesPageProps> = ({ tournamentToOpen, setTournamentToOpen, onNavigateToTeamTournamentMatchdayResults, setActivePage, sessionMode = false }) => {
  const { players, matches, tournaments, eloHistory, addMatch, deleteMatch, getPlayerById, deleteTournament, updateTournamentMatches, cascadeResetTournament, loading, fetchData } = usePadelStore();
  const [team1Player1, setTeam1Player1] = useState('');
  const [team1Player2, setTeam1Player2] = useState('');
@@ -2542,6 +2544,7 @@ const calculateGironiStandings = (allMatches: Match[]): any[] => {
 
  return (
  <div className="space-y-6">
+ {!sessionMode && (<>
  <Card title={
  <div className="flex justify-between items-center w-full">
  <span>Inserisci Risultato Singolo</span>
@@ -2746,6 +2749,7 @@ const calculateGironiStandings = (allMatches: Match[]): any[] => {
  </div>
  )}
  </div>
+ </>)}
 
 
 

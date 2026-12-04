@@ -12,6 +12,11 @@ import helmet from 'helmet';
 import { randomUUID } from 'crypto';
 import stringSimilarity from 'string-similarity';
 import { MATCH_OUTCOME, outcomeErrorMessage, validateMatchOutcome } from './utils/matchOutcome.js';
+import { evaluateSessionRequest, collectTournamentPlayerIds, SESSION_CODES } from './utils/sessionScope.js';
+import {
+    computeExpiresAt, generateLinkToken, hashLinkToken, isCodeInUse, isSessionUsable,
+    isValidSessionCode, isValidSessionDuration, secondsUntil, DEFAULT_SESSION_HOURS,
+} from './utils/shortSession.js';
 
 // Auth configuration
 const JWT_SECRET = process.env.JWT_SECRET || 'padel-elo-manager-dev-secret-change-in-production';
@@ -99,6 +104,9 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 const PORT = process.env.PORT || 3001;
+// Su Vercel le richieste passano da un proxy: senza questa impostazione i limiti di frequenza
+// vedrebbero un solo IP per tutti gli utenti (es. più telefoni in campo bloccati insieme).
+if (process.env.VERCEL === '1') app.set('trust proxy', 1);
 
 // Middleware
 app.use(helmet({ contentSecurityPolicy: false }));
@@ -132,18 +140,60 @@ app.use('/api/', generalLimiter);
 const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: 10,
+    // Solo i tentativi falliti: più telefoni dello stesso circolo (stesso IP) possono entrare con il codice
+    skipSuccessfulRequests: true,
     standardHeaders: true,
     legacyHeaders: false,
     message: { message: 'Troppi tentativi di accesso. Riprova tra 15 minuti.' }
 });
 
+// ==================== SESSIONE BREVE (contesto) ====================
+const UUID_PATTERN = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
+/** Legge dal DB la sessione breve e la sua giornata (a ogni richiesta: la revoca ha effetto subito). */
+async function loadShortSessionContext(sessionId) {
+    if (typeof sessionId !== 'string' || !UUID_PATTERN.test(sessionId)) return null;
+    const rows = await sql`
+        SELECT s.id, s.tournament_id, s.workspace_id, s.expires_at, s.is_active, s.revoked_at,
+               t.status AS t_status, t.type AS t_type, t.final_standings AS t_final_standings,
+               w.is_active AS ws_active,
+               md.id AS matchday_id, md.root_tournament_id AS matchday_root_id
+        FROM short_sessions s
+        JOIN tournaments t ON t.id = s.tournament_id
+        JOIN workspaces w ON w.id = s.workspace_id
+        LEFT JOIN team_tournament_matchdays md ON md.tournament_day_id = s.tournament_id
+        WHERE s.id = ${sessionId}
+        LIMIT 1
+    `;
+    return rows[0] || null;
+}
+
+/** Partite e giocatori della giornata: servono solo per controllare le scritture. */
+async function loadShortSessionWriteScope(ctx) {
+    const rows = await sql`
+        SELECT id, team1_p1_id, team1_p2_id, team2_p1_id, team2_p2_id
+        FROM matches
+        WHERE tournament_id = ${ctx.tournament_id} AND workspace_id = ${ctx.workspace_id}
+    `;
+    const matchIds = new Set(rows.map(r => String(r.id)));
+    const playerIds = collectTournamentPlayerIds({
+        matches: rows.map(r => ({
+            team1: [r.team1_p1_id, r.team1_p2_id].filter(Boolean).map(String),
+            team2: [r.team2_p1_id, r.team2_p2_id].filter(Boolean).map(String),
+        })),
+        finalStandings: ctx.t_final_standings,
+    });
+    return { matchIds, playerIds };
+}
+
 // JWT verification middleware
-function authenticateToken(req, res, next) {
+async function authenticateToken(req, res, next) {
     // Skip auth for public routes
-    const publicPaths = ['/health', '/api/auth/login'];
-    if (publicPaths.includes(req.path)) return next();
-    // Skip auth for static files
-    if (!req.path.startsWith('/api/')) return next();
+    const publicPaths = ['/health', '/api/auth/login', '/api/auth/session-link'];
+    const lowerPath = req.path.toLowerCase();
+    if (publicPaths.includes(lowerPath)) return next();
+    // Skip auth for static files (confronto senza maiuscole: Express instrada /API/... come /api/...)
+    if (!lowerPath.startsWith('/api/')) return next();
 
     const authHeader = req.headers['authorization'];
     const token = authHeader && authHeader.split(' ')[1];
@@ -152,15 +202,56 @@ function authenticateToken(req, res, next) {
         return res.status(401).json({ message: 'Token di accesso richiesto' });
     }
 
+    let decoded;
     try {
-        const decoded = jwt.verify(token, JWT_SECRET);
-        req.workspaceId = decoded.sub;
-        req.workspaceName = decoded.wname;
-        req.isAdmin = decoded.admin === true;
-        next();
+        decoded = jwt.verify(token, JWT_SECRET);
     } catch (err) {
         return res.status(401).json({ message: 'Token non valido o scaduto' });
     }
+
+    // Sessione breve: una sola giornata, permessi "nega di default", stato letto dal DB
+    if (decoded.scope === 'session') {
+        try {
+            const ctx = await loadShortSessionContext(decoded.sid);
+            const usable = ctx
+                && isSessionUsable(ctx)
+                && ctx.ws_active !== false
+                && String(ctx.tournament_id) === String(decoded.tid);
+            if (!usable) {
+                return res.status(401).json({ code: SESSION_CODES.INVALID, message: 'Sessione scaduta o revocata' });
+            }
+            req.workspaceId = ctx.workspace_id;
+            req.workspaceName = decoded.wname;
+            req.isAdmin = false;
+            req.shortSession = ctx;
+
+            const scope = req.method === 'GET' ? { matchIds: new Set(), playerIds: new Set() } : await loadShortSessionWriteScope(ctx);
+            const decision = evaluateSessionRequest(
+                { method: req.method, path: req.path, body: req.body },
+                {
+                    tournamentId: String(ctx.tournament_id),
+                    tournamentType: ctx.t_type,
+                    isCompleted: ctx.t_status === 'completed',
+                    teamMatchdayId: ctx.matchday_id ? String(ctx.matchday_id) : null,
+                    teamRootId: ctx.matchday_root_id ? String(ctx.matchday_root_id) : null,
+                    matchIds: scope.matchIds,
+                    playerIds: scope.playerIds,
+                }
+            );
+            if (!decision.allowed) {
+                return res.status(decision.status).json({ code: decision.code, message: decision.message });
+            }
+            return next();
+        } catch (error) {
+            logger.error('Short session check failed', error);
+            return res.status(500).json({ message: 'Errore nella verifica della sessione' });
+        }
+    }
+
+    req.workspaceId = decoded.sub;
+    req.workspaceName = decoded.wname;
+    req.isAdmin = decoded.admin === true;
+    next();
 }
 app.use(authenticateToken);
 
@@ -519,6 +610,27 @@ async function ensureTablesExist() {
         );
     `;
 
+    // Sessioni brevi: codice/link temporaneo legato a UNA giornata (tabella separata da access_codes,
+    // così un codice di sessione non può mai diventare un accesso al workspace).
+    await sql`
+        CREATE TABLE IF NOT EXISTS short_sessions (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            code VARCHAR(6) NOT NULL,
+            link_token_hash CHAR(64) NOT NULL UNIQUE,
+            tournament_id UUID NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+            workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            duration_hours SMALLINT NOT NULL CHECK (duration_hours IN (6, 12, 24)),
+            created_at TIMESTAMPTZ DEFAULT NOW(),
+            expires_at TIMESTAMPTZ NOT NULL,
+            is_active BOOLEAN NOT NULL DEFAULT TRUE,
+            revoked_at TIMESTAMPTZ,
+            created_by_workspace_id UUID REFERENCES workspaces(id) ON DELETE SET NULL,
+            last_used_at TIMESTAMPTZ
+        );
+    `;
+    await sql`CREATE UNIQUE INDEX IF NOT EXISTS short_sessions_active_code_uidx ON short_sessions(code) WHERE is_active`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_short_sessions_tournament ON short_sessions(tournament_id)`;
+
     // Data fix: 5 matches/day is not allowed with < 8 players/team. Normalize any old configs.
     try {
         await sql`
@@ -662,6 +774,19 @@ app.post('/api/auth/login', authLimiter, async (req, res) => {
 
         const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress;
 
+        // Sessione breve: ricerca indicizzata (niente bcrypt), prima dei codici di accesso
+        await expireShortSessions();
+        const sessionRows = await sql`
+            SELECT s.id, s.tournament_id, s.workspace_id, s.expires_at, w.name AS workspace_name
+            FROM short_sessions s
+            JOIN workspaces w ON w.id = s.workspace_id
+            WHERE s.code = ${code} AND s.is_active = true AND s.expires_at > NOW() AND w.is_active = true
+            LIMIT 1
+        `;
+        if (sessionRows.length > 0) {
+            return issueShortSessionToken(req, res, sessionRows[0], 'code');
+        }
+
         // Get all active codes
         const activeCodes = await sql`
             SELECT ac.id, ac.code_hash, ac.workspace_id, ac.is_admin, ac.failed_attempts, ac.locked_until, ac.expires_at, ac.label,
@@ -754,11 +879,115 @@ app.post('/api/auth/login', authLimiter, async (req, res) => {
 
 // POST /api/auth/verify - Verify JWT token validity
 app.post('/api/auth/verify', async (req, res) => {
+    if (req.shortSession) {
+        return res.json({
+            valid: true,
+            scope: 'session',
+            session: shortSessionPublicInfo(req.shortSession),
+            workspace: { id: req.workspaceId, name: req.workspaceName },
+            isAdmin: false,
+        });
+    }
     res.json({
         valid: true,
         workspace: { id: req.workspaceId, name: req.workspaceName },
         isAdmin: req.isAdmin
     });
+});
+
+// ==================== SESSIONE BREVE: accesso ====================
+
+/** Disattiva le sessioni scadute (scadenza "pigra"): libera i codici per un nuovo uso. */
+async function expireShortSessions() {
+    await sql`UPDATE short_sessions SET is_active = false WHERE is_active = true AND expires_at <= NOW()`;
+}
+
+function shortSessionPublicInfo(row) {
+    return {
+        id: row.id,
+        tournamentId: row.tournament_id,
+        expiresAt: new Date(row.expires_at).toISOString(),
+        readOnly: row.t_status === 'completed',
+    };
+}
+
+/** Token di sessione: scade con la sessione, mai admin, workspace del torneo. */
+async function issueShortSessionToken(req, res, row, method) {
+    const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress;
+    await sql`UPDATE short_sessions SET last_used_at = NOW() WHERE id = ${row.id}`;
+    const token = jwt.sign({
+        sub: row.workspace_id,
+        wname: row.workspace_name,
+        scope: 'session',
+        sid: row.id,
+        tid: row.tournament_id,
+        admin: false,
+    }, JWT_SECRET, { expiresIn: Math.max(60, secondsUntil(row.expires_at)), issuer: 'padel-elo-manager' });
+    await sql`
+        INSERT INTO audit_logs (workspace_id, action, ip_address, user_agent, details)
+        VALUES (${row.workspace_id}, 'short_session_login', ${ip}, ${req.headers['user-agent'] || ''}, ${JSON.stringify({ method, sessionId: row.id, tournamentId: row.tournament_id })})
+    `;
+    logger.info('Short session login', { method, sessionId: row.id });
+    return res.json({
+        token,
+        scope: 'session',
+        session: { id: row.id, tournamentId: row.tournament_id, expiresAt: new Date(row.expires_at).toISOString(), readOnly: false },
+        workspace: { id: row.workspace_id, name: row.workspace_name },
+        isAdmin: false,
+    });
+}
+
+/** Audit: giornata completata da una sessione breve (l'admin la ritrova nel registro). Non blocca mai la risposta. */
+async function auditShortSessionCompletion(req, tournamentId) {
+    if (!req.shortSession) return;
+    try {
+        const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress;
+        await sql`
+            INSERT INTO audit_logs (workspace_id, action, ip_address, user_agent, details)
+            VALUES (${req.workspaceId}, 'short_session_completed', ${ip}, ${req.headers['user-agent'] || ''}, ${JSON.stringify({ sessionId: req.shortSession.id, tournamentId })})
+        `;
+    } catch (error) {
+        logger.warn('Short session completion audit failed', { message: error?.message });
+    }
+}
+
+// Più telefoni dello stesso circolo condividono l'IP: limite più largo di quello del login
+const sessionLinkLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: 'Troppi tentativi. Riprova tra qualche minuto.' }
+});
+
+// POST /api/auth/session-link - Ingresso diretto da link (token ad alta entropia, salvato come impronta)
+app.post('/api/auth/session-link', sessionLinkLimiter, async (req, res) => {
+    try {
+        const { token } = req.body || {};
+        if (typeof token !== 'string' || token.length < 20 || token.length > 200) {
+            return res.status(400).json({ code: SESSION_CODES.INVALID, message: 'Link non valido' });
+        }
+        await expireShortSessions();
+        const rows = await sql`
+            SELECT s.id, s.tournament_id, s.workspace_id, s.expires_at, w.name AS workspace_name
+            FROM short_sessions s
+            JOIN workspaces w ON w.id = s.workspace_id
+            WHERE s.link_token_hash = ${hashLinkToken(token)} AND s.is_active = true AND s.expires_at > NOW() AND w.is_active = true
+            LIMIT 1
+        `;
+        if (rows.length === 0) {
+            const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress;
+            await sql`
+                INSERT INTO audit_logs (action, ip_address, user_agent, details)
+                VALUES ('short_session_login_failed', ${ip}, ${req.headers['user-agent'] || ''}, ${JSON.stringify({ method: 'link' })})
+            `;
+            return res.status(401).json({ code: SESSION_CODES.INVALID, message: 'Link scaduto o revocato' });
+        }
+        return issueShortSessionToken(req, res, rows[0], 'link');
+    } catch (error) {
+        logger.error('Short session link login failed', error);
+        res.status(500).json({ message: 'Errore durante l\'accesso' });
+    }
 });
 
 // ==================== ADMIN ROUTES ====================
@@ -770,6 +999,188 @@ function requireAdmin(req, res, next) {
     }
     next();
 }
+
+/** Il codice è già usato da una sessione breve attiva o da un codice di accesso attivo? */
+async function isAccessOrSessionCodeInUse(code) {
+    await expireShortSessions();
+    const [sessions, accessCodes] = await Promise.all([
+        sql`SELECT code FROM short_sessions WHERE is_active = true AND expires_at > NOW()`,
+        sql`
+            SELECT ac.code_plain, ac.code_hash
+            FROM access_codes ac
+            WHERE ac.is_active = true AND (ac.expires_at IS NULL OR ac.expires_at > NOW())
+        `,
+    ]);
+    return isCodeInUse(code, {
+        activeSessionCodes: sessions.map(r => r.code),
+        activeAccessCodes: accessCodes,
+        compare: (c, h) => bcrypt.compare(c, h),
+    });
+}
+
+// ==================== SESSIONE BREVE: pannello admin ====================
+
+// GET /api/admin/short-sessions/eligible-days - Giornate non completate di tutti i workspace attivi
+app.get('/api/admin/short-sessions/eligible-days', requireAdmin, async (req, res) => {
+    try {
+        const days = await sql`
+            SELECT t.id, t.name, t.type, t.date, t.club, t.status, t.giornata_name, t.parent_tournament_name,
+                   t.team_tournament_root_id, t.workspace_id, w.name AS workspace_name
+            FROM tournaments t
+            JOIN workspaces w ON w.id = t.workspace_id
+            WHERE w.is_active = true
+              AND COALESCE(t.status, 'scheduled') <> 'completed'
+              AND (t.type <> 'Torneo a Squadre'
+                   OR EXISTS (SELECT 1 FROM team_tournament_matchdays md WHERE md.tournament_day_id = t.id))
+            ORDER BY w.name ASC, t.date DESC
+        `;
+        const wsIds = [...new Set(days.map(d => d.workspace_id))];
+        // Giornate della stessa serie (forma minima): servono solo a calcolare l'etichetta standard
+        const siblings = wsIds.length === 0 ? [] : await sql`
+            SELECT id, name, type, date, status, giornata_name, parent_tournament_name, team_tournament_root_id, workspace_id
+            FROM tournaments
+            WHERE workspace_id = ANY(${wsIds})
+        `;
+        const mapDay = (t) => ({
+            id: t.id, name: t.name, type: t.type, date: t.date, club: t.club || '', status: t.status || 'scheduled',
+            giornataName: t.giornata_name || null, parentTournamentName: t.parent_tournament_name || null,
+            teamTournamentRootId: t.team_tournament_root_id || null, workspaceId: t.workspace_id,
+            matchIds: [],
+        });
+        res.json({
+            days: days.map(d => ({ ...mapDay(d), workspaceName: d.workspace_name })),
+            siblings: siblings.map(mapDay),
+        });
+    } catch (error) {
+        logger.error('Failed to list eligible days', error);
+        res.status(500).json({ message: 'Errore nel recupero delle giornate' });
+    }
+});
+
+// GET /api/admin/short-sessions - Sessioni brevi attive
+app.get('/api/admin/short-sessions', requireAdmin, async (req, res) => {
+    try {
+        await expireShortSessions();
+        const rows = await sql`
+            SELECT s.id, s.code, s.tournament_id, s.workspace_id, s.duration_hours, s.created_at, s.expires_at, s.last_used_at,
+                   t.name AS t_name, t.type AS t_type, t.date AS t_date, t.status AS t_status,
+                   t.giornata_name, t.parent_tournament_name, w.name AS workspace_name
+            FROM short_sessions s
+            JOIN tournaments t ON t.id = s.tournament_id
+            JOIN workspaces w ON w.id = s.workspace_id
+            WHERE s.is_active = true AND s.expires_at > NOW()
+            ORDER BY s.expires_at ASC
+        `;
+        res.json({
+            sessions: rows.map(r => ({
+                id: r.id, code: r.code, tournamentId: r.tournament_id, workspaceId: r.workspace_id,
+                workspaceName: r.workspace_name, durationHours: r.duration_hours,
+                createdAt: r.created_at, expiresAt: r.expires_at, lastUsedAt: r.last_used_at,
+                tournament: {
+                    id: r.tournament_id, name: r.t_name, type: r.t_type, date: r.t_date, status: r.t_status || 'scheduled',
+                    giornataName: r.giornata_name || null, parentTournamentName: r.parent_tournament_name || null,
+                },
+            })),
+        });
+    } catch (error) {
+        logger.error('Failed to list short sessions', error);
+        res.status(500).json({ message: 'Errore nel recupero delle sessioni' });
+    }
+});
+
+// POST /api/admin/short-sessions - Crea una sessione breve (codice 6 cifre + link) su una giornata
+app.post('/api/admin/short-sessions', requireAdmin, async (req, res) => {
+    try {
+        const { code, tournamentId } = req.body || {};
+        const durationHours = Number(req.body?.durationHours ?? DEFAULT_SESSION_HOURS);
+        if (!isValidSessionCode(code)) {
+            return res.status(400).json({ code: 'INVALID_CODE', message: 'Il codice deve essere di 6 cifre' });
+        }
+        if (!isValidSessionDuration(durationHours)) {
+            return res.status(400).json({ code: 'INVALID_DURATION', message: 'Durata non valida (6, 12 o 24 ore)' });
+        }
+        if (typeof tournamentId !== 'string' || !UUID_PATTERN.test(tournamentId)) {
+            return res.status(400).json({ code: 'INVALID_TOURNAMENT', message: 'Giornata non valida' });
+        }
+        const trows = await sql`
+            SELECT t.id, t.name, t.type, t.status, t.workspace_id, w.is_active AS ws_active,
+                   EXISTS (SELECT 1 FROM team_tournament_matchdays md WHERE md.tournament_day_id = t.id) AS has_matchday
+            FROM tournaments t
+            JOIN workspaces w ON w.id = t.workspace_id
+            WHERE t.id = ${tournamentId}
+            LIMIT 1
+        `;
+        const t = trows[0];
+        if (!t || t.ws_active === false) {
+            return res.status(404).json({ code: 'TOURNAMENT_NOT_FOUND', message: 'Giornata non trovata' });
+        }
+        if (t.status === 'completed') {
+            return res.status(409).json({ code: 'TOURNAMENT_COMPLETED', message: 'La giornata è già completata' });
+        }
+        if (t.type === 'Torneo a Squadre' && !t.has_matchday) {
+            return res.status(400).json({ code: 'INVALID_TOURNAMENT', message: 'Scegli una giornata del Torneo a Squadre, non il torneo' });
+        }
+        if (await isAccessOrSessionCodeInUse(code)) {
+            return res.status(409).json({ code: 'CODE_IN_USE', message: 'Codice già in uso: scegline un altro' });
+        }
+
+        const linkToken = generateLinkToken();
+        const expiresAt = computeExpiresAt(durationHours);
+        let inserted;
+        try {
+            inserted = await sql`
+                INSERT INTO short_sessions (code, link_token_hash, tournament_id, workspace_id, duration_hours, expires_at, created_by_workspace_id)
+                VALUES (${code}, ${hashLinkToken(linkToken)}, ${t.id}, ${t.workspace_id}, ${durationHours}, ${expiresAt.toISOString()}, ${req.workspaceId || null})
+                RETURNING id, code, tournament_id, workspace_id, duration_hours, created_at, expires_at
+            `;
+        } catch (dbError) {
+            if (dbError?.code === '23505') {
+                return res.status(409).json({ code: 'CODE_IN_USE', message: 'Codice già in uso: scegline un altro' });
+            }
+            throw dbError;
+        }
+        const row = inserted[0];
+        const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress;
+        await sql`
+            INSERT INTO audit_logs (workspace_id, action, ip_address, user_agent, details)
+            VALUES (${t.workspace_id}, 'short_session_created', ${ip}, ${req.headers['user-agent'] || ''}, ${JSON.stringify({ sessionId: row.id, tournamentId: t.id, durationHours, codeHint: code.substring(0, 2) + '****' })})
+        `;
+        logger.info('Short session created', { sessionId: row.id, tournamentId: t.id, durationHours });
+        res.json({
+            session: {
+                id: row.id, code: row.code, tournamentId: row.tournament_id, workspaceId: row.workspace_id,
+                durationHours: row.duration_hours, createdAt: row.created_at, expiresAt: row.expires_at,
+            },
+            linkToken,
+        });
+    } catch (error) {
+        logger.error('Failed to create short session', error);
+        res.status(500).json({ message: 'Errore nella creazione della sessione' });
+    }
+});
+
+// DELETE /api/admin/short-sessions/:id - Revoca immediata (codice, link e token già emessi)
+app.delete('/api/admin/short-sessions/:id', requireAdmin, async (req, res) => {
+    try {
+        const { id } = req.params;
+        if (!UUID_PATTERN.test(String(id))) return res.status(400).json({ message: 'Sessione non valida' });
+        const rows = await sql`
+            UPDATE short_sessions SET is_active = false, revoked_at = NOW()
+            WHERE id = ${id} AND is_active = true
+            RETURNING id, workspace_id, tournament_id
+        `;
+        if (rows.length === 0) return res.status(404).json({ message: 'Sessione non trovata o già terminata' });
+        const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress;
+        await sql`
+            INSERT INTO audit_logs (workspace_id, action, ip_address, user_agent, details)
+            VALUES (${rows[0].workspace_id}, 'short_session_revoked', ${ip}, ${req.headers['user-agent'] || ''}, ${JSON.stringify({ sessionId: rows[0].id, tournamentId: rows[0].tournament_id })})
+        `;
+        res.json({ revoked: true });
+    } catch (error) {
+        logger.error('Failed to revoke short session', error);
+        res.status(500).json({ message: 'Errore nella revoca della sessione' });
+    }
+});
 
 // GET /api/admin/workspaces/:workspaceId/tournaments - List selectable tournaments for a workspace
 app.get('/api/admin/workspaces/:workspaceId/tournaments', requireAdmin, async (req, res) => {
@@ -1227,6 +1638,11 @@ app.post('/api/admin/codes/generate', requireAdmin, async (req, res) => {
         // Check workspace exists
         const ws = await sql`SELECT id FROM workspaces WHERE id = ${workspaceId}`;
         if (ws.length === 0) return res.status(404).json({ message: 'Workspace non trovato' });
+
+        // Unicità tra i codici attivi (prima due codici uguali potevano coesistere: al login vinceva il primo)
+        if (await isAccessOrSessionCodeInUse(code)) {
+            return res.status(409).json({ code: 'CODE_IN_USE', message: 'Codice già in uso: scegline un altro' });
+        }
 
         const codeHash = await bcrypt.hash(code, 10);
 
@@ -1768,57 +2184,8 @@ const sendOutcomeError = (res, status, matchId = null) => res.status(400).json({
     message: outcomeErrorMessage(status) || 'Risultato non valido',
 });
 
-// GET /api/data - Fetch all data
-app.get('/api/data', async (req, res) => {
-    try {
-        await ensureTablesExist();
-
-        const wsId = req.workspaceId;
-        const [playersResult, deletedPlayersResult, matchesResult, teamMatchesResult, tournamentsResult, eloHistoryResult] = await Promise.all([
-            sql`SELECT * FROM players WHERE workspace_id = ${wsId} AND (is_deleted = FALSE OR is_deleted IS NULL);`,
-            sql`SELECT id, name, surname FROM players WHERE workspace_id = ${wsId} AND is_deleted = TRUE;`,
-            sql`
-                SELECT id, date, team1_p1_id, team1_p2_id, team2_p1_id, team2_p2_id, sets, winner, tournament_id, round_number, group_number, phase, created_at
-                FROM matches 
-                WHERE workspace_id = ${wsId}
-                ORDER BY round_number ASC NULLS LAST, created_at ASC, id ASC
-            `,
-            sql`
-                SELECT 
-                    tm.id, 
-                    md.date,
-                    tm.team1_players,
-                    tm.team2_players,
-                    tm.sets, 
-                    tm.winner, 
-                    md.tournament_day_id as tournament_id
-                FROM team_tournament_matchday_matches tm
-                JOIN team_tournament_matchdays md ON tm.matchday_id = md.id
-                JOIN tournaments t ON md.tournament_day_id = t.id
-                WHERE t.workspace_id = ${wsId} AND tm.cancelled = FALSE AND tm.winner IS NOT NULL
-            `,
-            sql`
-                SELECT 
-                    t.id, t.name, t.type, t.date, t.club, t.status, t.americano_fields, t.americano_scoring_type, t.final_standings, t.giornata_name, t.num_gironi,
-                    t.playoff_type, t.gironi_playoff_type, t.round_robin_playoff_type, t.round_robin_fields, t.round_robin_home_away, t.team_tournament_root_id, t.parent_tournament_name, t.day_label,
-                    t.custom_flow_config, t.player_mode, t.num_campi, t.playoffs_customized,
-                    c.config_completed AS team_tournament_config_completed,
-                    d.round_number AS team_tournament_round_number,
-                    d.team1_number AS team_tournament_team1_number,
-                    d.team2_number AS team_tournament_team2_number,
-                    d.phase AS team_tournament_phase,
-                    CASE
-                        WHEN c.schedule_json IS NOT NULL THEN jsonb_array_length(c.schedule_json->'days')
-                        ELSE NULL
-                    END AS team_tournament_total_days
-                FROM tournaments t
-                LEFT JOIN team_tournament_configs c ON c.tournament_id = COALESCE(t.team_tournament_root_id, t.id)
-                LEFT JOIN team_tournament_matchdays d ON d.tournament_day_id = t.id
-                WHERE t.workspace_id = ${wsId};
-            `,
-            sql`SELECT event_id, player_id, elo_before, elo_after, delta, date, type, source_label FROM elo_history WHERE workspace_id = ${wsId};`
-        ]);
-
+/** Mappatura condivisa delle righe DB nella risposta dati (usata da /api/data e /api/session/data). */
+function mapDataPayload({ playersResult, deletedPlayersResult, matchesResult, teamMatchesResult, tournamentsResult, eloHistoryResult }) {
         const players = playersResult.map(p => ({
             id: p.id,
             name: p.name,
@@ -1947,10 +2314,153 @@ app.get('/api/data', async (req, res) => {
             sourceLabel: h.source_label
         }));
 
-        res.json({ players, ghostPlayers, matches, tournaments, eloHistory });
+        return { players, ghostPlayers, matches, tournaments, eloHistory };
+}
+
+// GET /api/data - Fetch all data
+app.get('/api/data', async (req, res) => {
+    try {
+        await ensureTablesExist();
+
+        const wsId = req.workspaceId;
+        const [playersResult, deletedPlayersResult, matchesResult, teamMatchesResult, tournamentsResult, eloHistoryResult] = await Promise.all([
+            sql`SELECT * FROM players WHERE workspace_id = ${wsId} AND (is_deleted = FALSE OR is_deleted IS NULL);`,
+            sql`SELECT id, name, surname FROM players WHERE workspace_id = ${wsId} AND is_deleted = TRUE;`,
+            sql`
+                SELECT id, date, team1_p1_id, team1_p2_id, team2_p1_id, team2_p2_id, sets, winner, tournament_id, round_number, group_number, phase, created_at
+                FROM matches 
+                WHERE workspace_id = ${wsId}
+                ORDER BY round_number ASC NULLS LAST, created_at ASC, id ASC
+            `,
+            sql`
+                SELECT 
+                    tm.id, 
+                    md.date,
+                    tm.team1_players,
+                    tm.team2_players,
+                    tm.sets, 
+                    tm.winner, 
+                    md.tournament_day_id as tournament_id
+                FROM team_tournament_matchday_matches tm
+                JOIN team_tournament_matchdays md ON tm.matchday_id = md.id
+                JOIN tournaments t ON md.tournament_day_id = t.id
+                WHERE t.workspace_id = ${wsId} AND tm.cancelled = FALSE AND tm.winner IS NOT NULL
+            `,
+            sql`
+                SELECT 
+                    t.id, t.name, t.type, t.date, t.club, t.status, t.americano_fields, t.americano_scoring_type, t.final_standings, t.giornata_name, t.num_gironi,
+                    t.playoff_type, t.gironi_playoff_type, t.round_robin_playoff_type, t.round_robin_fields, t.round_robin_home_away, t.team_tournament_root_id, t.parent_tournament_name, t.day_label,
+                    t.custom_flow_config, t.player_mode, t.num_campi, t.playoffs_customized,
+                    c.config_completed AS team_tournament_config_completed,
+                    d.round_number AS team_tournament_round_number,
+                    d.team1_number AS team_tournament_team1_number,
+                    d.team2_number AS team_tournament_team2_number,
+                    d.phase AS team_tournament_phase,
+                    CASE
+                        WHEN c.schedule_json IS NOT NULL THEN jsonb_array_length(c.schedule_json->'days')
+                        ELSE NULL
+                    END AS team_tournament_total_days
+                FROM tournaments t
+                LEFT JOIN team_tournament_configs c ON c.tournament_id = COALESCE(t.team_tournament_root_id, t.id)
+                LEFT JOIN team_tournament_matchdays d ON d.tournament_day_id = t.id
+                WHERE t.workspace_id = ${wsId};
+            `,
+            sql`SELECT event_id, player_id, elo_before, elo_after, delta, date, type, source_label FROM elo_history WHERE workspace_id = ${wsId};`
+        ]);
+
+        res.json(mapDataPayload({ playersResult, deletedPlayersResult, matchesResult, teamMatchesResult, tournamentsResult, eloHistoryResult }));
     } catch (error) {
         logger.error('Failed to fetch data', error);
         res.status(500).json({ message: 'Failed to fetch data', error: error.message });
+    }
+});
+
+// GET /api/session/data - Dati della SOLA giornata della sessione breve (stessa forma di /api/data)
+app.get('/api/session/data', async (req, res) => {
+    try {
+        const ctx = req.shortSession;
+        if (!ctx) return res.status(403).json({ code: SESSION_CODES.FORBIDDEN, message: 'Solo per sessioni brevi' });
+        const wsId = ctx.workspace_id;
+        const tid = ctx.tournament_id;
+        const rootId = ctx.matchday_root_id || null;
+
+        const [matchesResult, teamMatchesResult, tournamentRows, eloHistoryResult, teamRosters] = await Promise.all([
+            sql`
+                SELECT id, date, team1_p1_id, team1_p2_id, team2_p1_id, team2_p2_id, sets, winner, tournament_id, round_number, group_number, phase, created_at
+                FROM matches
+                WHERE workspace_id = ${wsId} AND tournament_id = ${tid}
+                ORDER BY round_number ASC NULLS LAST, created_at ASC, id ASC
+            `,
+            sql`
+                SELECT tm.id, md.date, tm.team1_players, tm.team2_players, tm.sets, tm.winner, md.tournament_day_id as tournament_id
+                FROM team_tournament_matchday_matches tm
+                JOIN team_tournament_matchdays md ON tm.matchday_id = md.id
+                JOIN tournaments t ON md.tournament_day_id = t.id
+                WHERE t.workspace_id = ${wsId} AND md.tournament_day_id = ${tid} AND tm.cancelled = FALSE AND tm.winner IS NOT NULL
+            `,
+            sql`
+                SELECT
+                    t.id, t.name, t.type, t.date, t.club, t.status, t.americano_fields, t.americano_scoring_type, t.final_standings, t.giornata_name, t.num_gironi,
+                    t.playoff_type, t.gironi_playoff_type, t.round_robin_playoff_type, t.round_robin_fields, t.round_robin_home_away, t.team_tournament_root_id, t.parent_tournament_name, t.day_label,
+                    t.custom_flow_config, t.player_mode, t.num_campi, t.playoffs_customized,
+                    c.config_completed AS team_tournament_config_completed,
+                    d.round_number AS team_tournament_round_number,
+                    d.team1_number AS team_tournament_team1_number,
+                    d.team2_number AS team_tournament_team2_number,
+                    d.phase AS team_tournament_phase,
+                    CASE
+                        WHEN c.schedule_json IS NOT NULL THEN jsonb_array_length(c.schedule_json->'days')
+                        ELSE NULL
+                    END AS team_tournament_total_days
+                FROM tournaments t
+                LEFT JOIN team_tournament_configs c ON c.tournament_id = COALESCE(t.team_tournament_root_id, t.id)
+                LEFT JOIN team_tournament_matchdays d ON d.tournament_day_id = t.id
+                WHERE t.workspace_id = ${wsId}
+                  AND (
+                    t.id = ${tid}
+                    OR t.id = ${rootId}
+                    OR COALESCE(t.giornata_name, t.name) = (SELECT COALESCE(giornata_name, name) FROM tournaments WHERE id = ${tid})
+                  )
+            `,
+            sql`SELECT event_id, player_id, elo_before, elo_after, delta, date, type, source_label FROM elo_history WHERE workspace_id = ${wsId} AND (event_id = ${tid} OR event_id = ${ctx.matchday_id || tid});`,
+            rootId ? sql`SELECT players FROM team_tournament_teams WHERE tournament_id = ${rootId}` : Promise.resolve([]),
+        ]);
+
+        // Giocatori coinvolti: partite, tabellone (Eliminazione Diretta), sotto-partite e rose a squadre
+        const ids = collectTournamentPlayerIds({
+            matches: matchesResult.map(r => ({
+                team1: [r.team1_p1_id, r.team1_p2_id].filter(Boolean).map(String),
+                team2: [r.team2_p1_id, r.team2_p2_id].filter(Boolean).map(String),
+            })),
+            finalStandings: tournamentRows.find(t => String(t.id) === String(tid))?.final_standings,
+        });
+        const addIdOf = (p) => {
+            if (typeof p === 'string' && UUID_PATTERN.test(p)) ids.add(p);
+            else if (p && typeof p === 'object' && typeof p.id === 'string' && UUID_PATTERN.test(p.id)) ids.add(p.id);
+        };
+        teamMatchesResult.forEach(m => [...(m.team1_players || []), ...(m.team2_players || [])].forEach(addIdOf));
+        teamRosters.forEach(r => (r.players || []).forEach(addIdOf));
+        const idList = [...ids];
+
+        const [playersResult, deletedPlayersResult] = idList.length === 0 ? [[], []] : await Promise.all([
+            sql`SELECT * FROM players WHERE workspace_id = ${wsId} AND id = ANY(${idList}) AND (is_deleted = FALSE OR is_deleted IS NULL);`,
+            sql`SELECT id, name, surname FROM players WHERE workspace_id = ${wsId} AND id = ANY(${idList}) AND is_deleted = TRUE;`,
+        ]);
+
+        const payload = mapDataPayload({ playersResult, deletedPlayersResult, matchesResult, teamMatchesResult, tournamentsResult: tournamentRows, eloHistoryResult });
+
+        // Le altre giornate della serie servono solo all'etichetta: nessun dettaglio (risultati, configurazioni)
+        const keep = new Set([String(tid), rootId ? String(rootId) : '']);
+        payload.tournaments = payload.tournaments.map(t => keep.has(String(t.id)) ? t : ({
+            id: t.id, name: t.name, type: t.type, date: t.date, club: t.club, matchIds: [], status: t.status,
+            giornataName: t.giornataName, parentTournamentName: t.parentTournamentName, dayLabel: t.dayLabel,
+            teamTournamentRootId: t.teamTournamentRootId, finalStandings: null,
+        }));
+
+        res.json({ ...payload, session: shortSessionPublicInfo(ctx) });
+    } catch (error) {
+        logger.error('Failed to fetch session data', error);
+        res.status(500).json({ message: 'Errore nel caricamento della giornata' });
     }
 });
 
@@ -2281,6 +2791,30 @@ app.post('/api/matches', async (req, res) => {
         const outcome = validateMatchOutcome({ sets, tournamentType, phase });
         if (![MATCH_OUTCOME.VALID_WIN, MATCH_OUTCOME.VALID_DRAW].includes(outcome.status)) {
             return sendOutcomeError(res, outcome.status);
+        }
+
+        // Sessione breve con più dispositivi: se la stessa partita di fase finale esiste già
+        // (stessa fase, stessi 4 giocatori) si restituisce quella, senza creare un doppione.
+        if (req.shortSession && tournamentId && phase && phase !== 'ordinary' && Array.isArray(team1) && Array.isArray(team2)) {
+            const wanted = [...team1, ...team2].map(String).sort().join(',');
+            const samePhase = await sql`
+                SELECT id, team1_p1_id, team1_p2_id, team2_p1_id, team2_p2_id, winner
+                FROM matches
+                WHERE tournament_id = ${tournamentId} AND workspace_id = ${req.workspaceId} AND phase = ${phase}
+            `;
+            const existing = samePhase.find(r =>
+                [r.team1_p1_id, r.team1_p2_id, r.team2_p1_id, r.team2_p2_id].map(String).sort().join(',') === wanted
+            );
+            if (existing) {
+                // Partita già presente senza risultato: si salva quello inviato (con l'orientamento delle squadre salvate)
+                if (!existing.winner && outcome.winner) {
+                    const sameOrientation = [existing.team1_p1_id, existing.team1_p2_id].map(String).sort().join(',') === [...team1].map(String).sort().join(',');
+                    const storedSets = sameOrientation ? sets : sets.map(st => ({ team1: st.team2, team2: st.team1 }));
+                    const storedWinner = outcome.winner === 'draw' ? 'draw' : (sameOrientation ? outcome.winner : (outcome.winner === 'team1' ? 'team2' : 'team1'));
+                    await sql`UPDATE matches SET sets = ${JSON.stringify(storedSets)}, winner = ${storedWinner} WHERE id = ${existing.id} AND workspace_id = ${req.workspaceId}`;
+                }
+                return res.json({ matchId: existing.id, idempotent: true, message: 'Partita già presente' });
+            }
         }
 
         // Partite amichevoli (senza torneo): valida le squadre PRIMA di scrivere qualsiasi cosa,
@@ -4803,6 +5337,9 @@ app.put('/api/team-tournament-matchdays/:matchdayId/results', async (req, res) =
             logger.warn('Playoff generation/resolve failed', { message: e?.message || String(e) });
         }
 
+        if (status === 'completed' && req.shortSession) {
+            await auditShortSessionCompletion(req, req.shortSession.tournament_id);
+        }
         res.json({ success: true, summary: { ...summary, scoringType } });
     } catch (error) {
         logger.error('Failed to save team tournament matchday results', error);
@@ -6090,9 +6627,15 @@ app.put('/api/tournaments/complete', async (req, res) => {
             }
         }
 
-        const queries = [
-            sql`DELETE FROM elo_history WHERE event_id = ${tournamentId} AND type = 'tournament' AND workspace_id = ${req.workspaceId}`,
-        ];
+        const queries = [];
+        if (req.shortSession) {
+            // Sessione breve (più dispositivi): un solo completamento. Il blocco serializza le transazioni
+            // sulla stessa giornata; se nel frattempo un altro dispositivo l'ha completata, la divisione per zero
+            // annulla l'intera transazione (niente ELO applicato due volte).
+            queries.push(sql`SELECT pg_advisory_xact_lock(hashtext(${'complete:' + tournamentId}))`);
+            queries.push(sql`SELECT 1 / (CASE WHEN status = 'completed' THEN 0 ELSE 1 END) FROM tournaments WHERE id = ${tournamentId} AND workspace_id = ${req.workspaceId}`);
+        }
+        queries.push(sql`DELETE FROM elo_history WHERE event_id = ${tournamentId} AND type = 'tournament' AND workspace_id = ${req.workspaceId}`);
         // Include anche i giocatori che avevano un delta precedente ma non compaiono più
         // nelle partite (es. dopo un bypass delle fasi finali): il loro ELO va ripristinato.
         const affectedPlayerIds = [...new Set([...playerIds, ...oldDeltas.keys()])];
@@ -6116,8 +6659,12 @@ app.put('/api/tournaments/complete', async (req, res) => {
         await sql.transaction(queries);
 
         logger.tournament('complete', tournamentId, { updatedPlayers: playerEloChanges.size, status: 'success' });
+        await auditShortSessionCompletion(req, tournamentId);
         res.json({ message: 'Torneo completato con successo', updatedPlayers: playerEloChanges.size });
     } catch (error) {
+        if (req.shortSession && (error?.code === '22012' || /division by zero/i.test(String(error?.message)))) {
+            return res.status(409).json({ code: SESSION_CODES.READ_ONLY, message: 'La giornata è già stata completata da un altro dispositivo' });
+        }
         logger.error("Failed to complete tournament", error);
         res.status(500).json({ message: 'Failed to complete tournament', error: error.message });
     }

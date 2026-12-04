@@ -12,11 +12,14 @@ import { SFIcon } from './ui/SFIcon.tsx';
 interface TpraBracketViewProps {
     tournament: Tournament;
     matches: Match[];
+    /** Solo visualizzazione (es. riepilogo della sessione breve a giornata completata). */
+    readOnly?: boolean;
 }
 
 const TpraBracketView: React.FC<TpraBracketViewProps> = ({
     tournament,
     matches,
+    readOnly = false,
 }) => {
     const { addMatch, updateTournamentMatches, completeTournament } = usePadelStore();
     
@@ -209,7 +212,7 @@ const TpraBracketView: React.FC<TpraBracketViewProps> = ({
 
     return (
         <div className="overflow-x-auto py-6">
-            <div className="mb-4 px-4">
+            {!readOnly && <div className="mb-4 px-4">
                 {isTournamentFinished ? (
                     <div className="p-3 bg-green-50 dark:bg-green-900/30 border border-green-200 dark:border-green-800 rounded-xl text-center flex items-center justify-center gap-2">
                         <SFIcon name="checkmark.circle.fill" size={18} className="text-green-600 dark:text-green-400 shrink-0" />
@@ -225,7 +228,7 @@ const TpraBracketView: React.FC<TpraBracketViewProps> = ({
                         </p>
                     </div>
                 )}
-            </div>
+            </div>}
 
             <div className="flex gap-8 min-w-max px-4">
                 {rounds.map((roundNodes, rIndex) => (
@@ -237,7 +240,7 @@ const TpraBracketView: React.FC<TpraBracketViewProps> = ({
                         </div>
                         <div className="flex flex-col justify-around gap-4 flex-1">
                             {roundNodes.map(node => {
-                                const isClickable = node.team1 && node.team2 && !node.isBye;
+                                const isClickable = !readOnly && node.team1 && node.team2 && !node.isBye;
                                 const existingMatch = matches.find(m => {
                                     if (!node.team1 || !node.team2) return false;
                                     const mTeam1 = [m.team1[0], m.team1[1]].sort().join(',');

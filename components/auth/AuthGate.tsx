@@ -1,11 +1,21 @@
 
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { useAuth } from '../../hooks/useAuth.tsx';
 import SplashScreen from './SplashScreen.tsx';
 import App from '../../App.tsx';
 
+// Caricata solo per chi entra con una sessione breve
+const ShortSessionApp = lazy(() => import('../session/ShortSessionApp.tsx').catch((error) => {
+    // Dopo un nuovo rilascio la pagina in cache può chiedere un file che non esiste più: si ricarica una volta
+    const key = 'padel_elo_session_chunk_reload';
+    let reloaded = false;
+    try { reloaded = sessionStorage.getItem(key) === '1'; sessionStorage.setItem(key, '1'); } catch { /* storage non disponibile */ }
+    if (!reloaded) window.location.reload();
+    throw error;
+}));
+
 const AuthGate: React.FC = () => {
-    const { isAuthenticated, isLoading } = useAuth();
+    const { isAuthenticated, isLoading, scope } = useAuth();
 
     // Show loading screen while verifying token
     if (isLoading) {
@@ -27,6 +37,15 @@ const AuthGate: React.FC = () => {
     // Show splash screen if not authenticated
     if (!isAuthenticated) {
         return <SplashScreen />;
+    }
+
+    // Sessione breve: solo la giornata concessa, nessun'altra parte dell'app
+    if (scope === 'session') {
+        return (
+            <Suspense fallback={<div className="min-h-screen bg-app" />}>
+                <ShortSessionApp />
+            </Suspense>
+        );
     }
 
     // Show main app if authenticated

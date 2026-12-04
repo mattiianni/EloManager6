@@ -1,6 +1,6 @@
 ================================================================
-PADEL ELO MANAGER v6.13.9 - TESTI PROMOZIONALI
-Versione Documento: 6.13.9 (Mese: Dic 2026)
+PADEL ELO MANAGER v6.14.0 - TESTI PROMOZIONALI
+Versione Documento: 6.14.0 (Mese: Dic 2026)
 
 ================================================================
 1. MESSAGGIO WHATSAPP (versione completa per circoli / gestori)

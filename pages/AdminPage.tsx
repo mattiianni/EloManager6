@@ -7,6 +7,7 @@ import { HIGSegmentedControl } from '../components/ui/HIGSegmentedControl.tsx';
 import { requestHIGConfirmation, showHIGAlert } from '../utils/higDialogService.ts';
 import { SFIcon } from '../components/ui/SFIcon.tsx';
 import PrintDiagnostics from '../components/PrintDiagnostics.tsx';
+import ShortSessionsPanel from '../components/admin/ShortSessionsPanel.tsx';
 
 interface Workspace {
     id: string;
@@ -103,7 +104,15 @@ const AdminPage: React.FC = () => {
     const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
     const [codes, setCodes] = useState<AccessCode[]>([]);
     const [logs, setLogs] = useState<AuditLog[]>([]);
-    const [activeTab, setActiveTab] = useState<'workspaces' | 'codes' | 'transfer' | 'logs'>('workspaces');
+    const [activeTab, setActiveTab] = useState<'workspaces' | 'codes' | 'transfer' | 'logs' | 'session'>('workspaces');
+    // Su iPhone "Sessione breve" verrebbe troncato in un controllo a 5 segmenti: etichetta corta sotto i 640 px
+    const [wideTabs, setWideTabs] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 640px)').matches);
+    useEffect(() => {
+        const mq = window.matchMedia('(min-width: 640px)');
+        const onChange = () => setWideTabs(mq.matches);
+        mq.addEventListener('change', onChange);
+        return () => mq.removeEventListener('change', onChange);
+    }, []);
     const [loading, setLoading] = useState(true);
 
     // New workspace form
@@ -447,19 +456,27 @@ const AdminPage: React.FC = () => {
             {/* Tabs */}
             <div className="mb-6 px-4 md:px-0 max-w-2xl mx-auto">
                 <HIGSegmentedControl 
-                    segments={['Workspace', 'Accessi', 'Invia dati', 'Audit Log']}
+                    segments={['Workspace', 'Accessi', 'Invia dati', 'Audit Log', wideTabs ? 'Sessione breve' : 'Sessioni']}
                     selectedIndex={
                         activeTab === 'workspaces' ? 0 :
                         activeTab === 'codes' ? 1 :
-                        activeTab === 'transfer' ? 2 : 3
+                        activeTab === 'transfer' ? 2 :
+                        activeTab === 'logs' ? 3 : 4
                     }
                     onChange={(idx) => {
-                        setActiveTab(idx === 0 ? 'workspaces' : idx === 1 ? 'codes' : idx === 2 ? 'transfer' : 'logs');
+                        setActiveTab(idx === 0 ? 'workspaces' : idx === 1 ? 'codes' : idx === 2 ? 'transfer' : idx === 3 ? 'logs' : 'session');
                     }}
                 />
             </div>
 
             <PrintDiagnostics />
+
+            {/* Sessione breve Tab */}
+            {activeTab === 'session' && (
+                <div className="max-w-2xl mx-auto">
+                    <ShortSessionsPanel adminApi={adminApi} />
+                </div>
+            )}
 
             {/* Workspaces Tab */}
             {activeTab === 'workspaces' && (

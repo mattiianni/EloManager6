@@ -1,8 +1,8 @@
-# Padel ELO Manager (v6.13.9)
+# Padel ELO Manager (v6.14.0)
 
 Applicazione gestionale completa per tornei di Padel con calcolo dinamico del punteggio ELO, gestione a gironi, fasi finali, esportazione e stampa referti.
 
-Versione documentata: `v6.13.9` (Mese: `Dic 2026`)
+Versione documentata: `v6.14.0` (Mese: `Dic 2026`)
 
 ---
 
@@ -17,7 +17,7 @@ Padel ELO Manager consente di:
 ---
 
 ## Stato del Progetto
-- Versione corrente: `6.13.9`
+- Versione corrente: `6.14.0`
 - Routine obbligatoria: documentazione, test/build, guida PDF, backup ZIP, dump TXT, commit e push.
 
 ## Aggiornamenti v6.7.9
@@ -340,6 +340,15 @@ Team tournaments (protette da JWT):
 - `POST /api/team-tournaments/:id/matchdays`
 - `GET /api/team-tournaments/:id/player-stats`
 - `GET /api/team-tournaments/:id/fixtures`
+
+Sessione breve (codice o link temporaneo su una sola giornata):
+
+- `POST /api/auth/session-link`
+- `GET /api/session/data`
+- `GET /api/admin/short-sessions/eligible-days`
+- `GET /api/admin/short-sessions`
+- `POST /api/admin/short-sessions`
+- `DELETE /api/admin/short-sessions/:id`
 
 Admin:
 

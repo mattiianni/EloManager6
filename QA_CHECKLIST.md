@@ -80,6 +80,26 @@ Regola: ogni formato mostra la sua etichetta standard (Americano, Beat the Box, 
 2. "Stampa Riepilogo": intestazione e titolo del documento col nome del torneo madre.
 3. Torneo singolo (senza serie): il titolo è il nome del torneo.
 
+## Sessione breve (da provare dall'utente, con login reale)
+1. Admin → Sessione breve: scegli una giornata (ricerca, raggruppamento per workspace e serie), codice 6 cifre, durata
+   6/12/24 ore; "Crea sessione" mostra codice, link, Copia/Condividi. Codice già usato (anche un codice normale) →
+   errore "Codice già in uso" sotto il campo.
+2. Link aperto da WhatsApp/Messaggi su iPhone (Safari) e Android (Chrome): entra direttamente nella giornata; il
+   link sparisce dalla barra degli indirizzi. Link revocato o scaduto: schermata del codice con l'avviso.
+3. Codice digitato nella schermata iniziale: entra nella giornata (anche dall'app installata).
+4. Nella sessione si vede solo la giornata: nessun menu, nessun'altra pagina. Per ogni formato (Beat the Box 2/3/4 box,
+   Americano, TorneOtto, Round Robin + Finali, Gironi, Torneo Personale, Torneo Libero, Messicano in corso, Eliminazione
+   Diretta, giornata a Squadre): inserisci, salva, chiudi e riprendi; fasi successive; Bypass; completamento; stampa.
+5. Dopo il completamento: riepilogo (variazioni ELO, risultati) e Stampa; nessuna modifica possibile. L'admin vede
+   la giornata completata in Tornei e "Giornata completata" nell'elenco delle sessioni.
+6. Revoca dall'admin: il telefono in sessione esce alla prima azione o al ritorno in primo piano.
+7. Scadenza: avviso a 15 minuti, poi uscita alla schermata del codice con il messaggio.
+8. Due telefoni sulla stessa giornata: nessun doppione di semifinali/finali; vale l'ultimo salvataggio.
+9. Stesso browser con login admin: aprire il link in una scheda la porta in sessione; un'altra scheda resta admin;
+   "Esci" dalla sessione torna all'app admin.
+10. Audit Log: voci di creazione, revoca, ingresso (codice/link) e completamento.
+11. Dopo il deploy su Vercel: più login dallo stesso circolo non bloccano tutti gli utenti (limite per IP reale).
+
 ## Difetti corretti dopo l'analisi (da provare dall'utente)
 - Beat the Box 8 persone, semifinali giocate e chiusura, poi ripresa da Risultati: le finali devono avere
   le squadre dei vincitori/sconfitti reali delle semifinali. Ripetere dopo un Bypass di una semifinale.

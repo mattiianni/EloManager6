@@ -17,6 +17,8 @@ interface TeamTournamentMatchdayPageProps {
     fixtureId?: string | null;
     onNavigateToTeamTournamentSummary: (rootTournamentId: string) => void;
     clearNavigationState: () => void;
+    /** Sessione breve: nessun ritorno a Tornei né riepilogo del torneo (solo la giornata concessa). */
+    sessionMode?: boolean;
 }
 
 type ViewMode = 'create' | 'results';
@@ -64,6 +66,7 @@ const TeamTournamentMatchdayPage: React.FC<TeamTournamentMatchdayPageProps> = ({
     fixtureId,
     onNavigateToTeamTournamentSummary,
     clearNavigationState,
+    sessionMode = false,
 }) => {
     const {
         tournaments,
@@ -625,9 +628,10 @@ const TeamTournamentMatchdayPage: React.FC<TeamTournamentMatchdayPageProps> = ({
                 <Card title="Torneo completato">
                     <div className="space-y-4">
                         <p className="text-gray-600 dark:text-gray-300">
-                            La fase finale è stata completata. Puoi visualizzare il riepilogo completo del torneo.
+                            {sessionMode ? 'La fase finale è stata completata.' : 'La fase finale è stata completata. Puoi visualizzare il riepilogo completo del torneo.'}
                         </p>
                         <div className="flex justify-between gap-2">
+                            {!sessionMode && (
                             <Button
                                 variant="outline"
                                 type="button"
@@ -642,6 +646,8 @@ const TeamTournamentMatchdayPage: React.FC<TeamTournamentMatchdayPageProps> = ({
                                 </span>
                                 <span className="hidden sm:inline">Torna a tornei</span>
                             </Button>
+                            )}
+                            {!sessionMode && (
                             <Button
                                 type="button"
                                 onClick={() => onNavigateToTeamTournamentSummary(resolvedRootId)}
@@ -649,6 +655,7 @@ const TeamTournamentMatchdayPage: React.FC<TeamTournamentMatchdayPageProps> = ({
                             >
                                 Riepilogo
                             </Button>
+                            )}
                         </div>
                     </div>
                 </Card>
@@ -852,7 +859,8 @@ const TeamTournamentMatchdayPage: React.FC<TeamTournamentMatchdayPageProps> = ({
 
                     {error && <p className="text-sm text-red-500 dark:text-red-400">{error}</p>}
 
-                    <div className="grid grid-cols-[auto_1fr_1fr] gap-2 pt-2 items-stretch">
+                    <div className={`grid ${sessionMode ? 'grid-cols-2' : 'grid-cols-[auto_1fr_1fr]'} gap-2 pt-2 items-stretch`}>
+                        {!sessionMode && (
                         <Button
                             variant="outline"
                             type="button"
@@ -868,6 +876,7 @@ const TeamTournamentMatchdayPage: React.FC<TeamTournamentMatchdayPageProps> = ({
                             </span>
                             <span className="hidden sm:inline">Torna a tornei</span>
                         </Button>
+                        )}
                         <div className="contents">
                             <Button
                                 type="button"
@@ -1092,6 +1101,7 @@ const TeamTournamentMatchdayPage: React.FC<TeamTournamentMatchdayPageProps> = ({
                         {error && <p className="text-sm text-red-500 dark:text-red-400 p-4">{error}</p>}
 
                         <div className="flex flex-col gap-2 p-4 sm:flex-row sm:items-stretch sm:justify-between border-t border-[var(--ios-separator)]">
+                            {!sessionMode && (
                             <Button
                                 variant="outline"
                                 type="button"
@@ -1107,6 +1117,7 @@ const TeamTournamentMatchdayPage: React.FC<TeamTournamentMatchdayPageProps> = ({
                                 </span>
                                 <span className="hidden sm:inline">Torna a tornei</span>
                             </Button>
+                            )}
                             <div className="grid w-full grid-cols-3 gap-2 sm:flex sm:w-auto">
                                 <Button
                                     type="button"

@@ -1,6 +1,6 @@
-# Istruzioni d'uso (v6.13.9)
+# Istruzioni d'uso (v6.14.0)
 
-Guida pratica, allineata all'interfaccia e al comportamento attuali di Padel ELO Manager (versione `v6.13.9`, `Dic 2026`).
+Guida pratica, allineata all'interfaccia e al comportamento attuali di Padel ELO Manager (versione `v6.14.0`, `Dic 2026`).
 
 ## Indice
 
@@ -262,9 +262,17 @@ Nei campi punteggio il valore si inserisce toccando il campo: il numero già pre
 
 ## Admin
 
-Se il codice ha privilegi di amministratore, in `Admin` trovi quattro sezioni:
+Se il codice ha privilegi di amministratore, in `Admin` trovi cinque sezioni:
 
 - **Workspace**: crei i circoli, li attivi o disattivi e puoi entrare in un circolo (impersonificazione). Nella stessa pagina trovi anche `Ricalcola ELO` (allinea i valori correnti allo storico, per tutti i circoli) e il ricalcolo completo. Sono operazioni delicate: usale solo se sai che servono.
 - **Accessi**: generi e disattivi i codici di accesso, con scadenza facoltativa. Quando disponibile, vedi il codice in chiaro.
 - **Invia dati**: copi un torneo da un circolo a un altro. L'operazione è atomica: o viene copiato tutto, oppure niente.
 - **Audit Log**: consulti gli ultimi accessi e le operazioni registrate.
+- **Sessione breve** (su iPhone `Sessioni`): permetti a chi è in campo, anche senza l'app installata, di completare
+  **una giornata**. Scegli la giornata (di qualsiasi circolo), scrivi un codice di 6 cifre e la durata (6, 12 o 24 ore),
+  poi `Crea sessione`: ottieni il codice e un link da copiare o condividere (il link si vede solo in quel momento).
+  Chi apre il link, o inserisce il codice nella schermata iniziale, vede solo quella giornata: inserisce i risultati,
+  calcola le fasi (anche `Bypass / Modifica`), completa la giornata e stampa il riepilogo. Dopo il completamento la
+  giornata resta consultabile ma non modificabile. Quindici minuti prima della scadenza compare un avviso; alla scadenza
+  la sessione si chiude da sola e i risultati salvati restano. Dall'elenco delle sessioni attive puoi vedere se la
+  giornata è stata completata e revocare il codice in qualsiasi momento.
