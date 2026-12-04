@@ -652,3 +652,18 @@ describe('4. Avanzamento alle Fasi Successive (Semifinali e Finali)', () => {
     });
   });
 });
+
+import { resolveCustomBlankPlayoffType } from './customTournamentFlowLogic.ts';
+
+describe('resolveCustomBlankPlayoffType — foglio in bianco del Torneo Personale', () => {
+    it('box + finali → solo finali', () => {
+        expect(resolveCustomBlankPlayoffType({ phases: ['box', 'finali'] })).toBe('finals_only');
+    });
+    it('box + semifinali + finali → semifinali', () => {
+        expect(resolveCustomBlankPlayoffType({ phases: ['box', 'semifinali', 'finali'] })).toBe('semifinals');
+    });
+    it('configurazione assente → solo finali (come Tornei e come la 6.13.8)', () => {
+        expect(resolveCustomBlankPlayoffType(undefined)).toBe('finals_only');
+        expect(resolveCustomBlankPlayoffType({})).toBe('finals_only');
+    });
+});

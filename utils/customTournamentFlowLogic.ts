@@ -1012,3 +1012,13 @@ export function computeIndividualStandings(
   list.forEach((item, idx) => { item.rank = idx + 1; });
   return list;
 }
+
+/**
+ * Tipo di fase finale del foglio in bianco di un Torneo Personale, dalle fasi configurate.
+ * Una fase che contiene "semi" (es. 'semifinali') → semifinali; altrimenti, o senza configurazione,
+ * solo finali (stesso ripiego di Tornei: ['box','finali']).
+ */
+export function resolveCustomBlankPlayoffType(customFlowConfig: { phases?: string[] } | null | undefined): 'semifinals' | 'finals_only' {
+    const phases = Array.isArray(customFlowConfig?.phases) ? customFlowConfig!.phases : [];
+    return phases.some(p => String(p).toLowerCase().includes('semi')) ? 'semifinals' : 'finals_only';
+}

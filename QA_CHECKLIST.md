@@ -84,9 +84,15 @@ Regola: ogni formato mostra la sua etichetta standard (Americano, Beat the Box, 
 - Beat the Box 8 persone, semifinali giocate e chiusura, poi ripresa da Risultati: le finali devono avere
   le squadre dei vincitori/sconfitti reali delle semifinali. Ripetere dopo un Bypass di una semifinale.
 - Beat the Box: dopo il completamento, le partite di semifinale e finale compaiono in stampa completa
-  (non nel foglio "ordinary"), e un pareggio in semifinale o in finale viene rifiutato con avviso.
+  (non nel foglio "ordinary"), e un pareggio in semifinale o in finale viene rifiutato con avviso
+  "Nelle semifinali/finali non sono ammessi pareggi", sia nel flusso di creazione sia da Risultati.
+- Ripresa Beat the Box da Tornei e da Risultati: 2 box solo finali; 2 box con semifinali (solo semifinali
+  salvate / semifinali + finali); 3 box solo finali e con semifinali; **4 box solo finali con finali salvate
+  (nessuna schermata vuota)**; 4 box con semifinali; un torneo creato prima della 6.13.6.
+- Fasi finali (Gironi, Round Robin + Finali, Beat the Box): con una sola partita giocata premere "Salva":
+  deve dire "salvato"; ricaricare: nessun duplicato. Ripetere disattivando la rete a metà e salvando di nuovo.
 - Foglio in bianco da Risultati: torneo a 2 box senza tipo salvato → solo finali; con semifinali → semifinali;
-  Torneo Personale a 2 box → semifinali.
+  Torneo Personale → semifinali solo se configurate nelle fasi.
 - Eliminazione di un Torneo a Squadre: ELO ripristinati e torneo rimosso insieme (nessun dato a metà).
 - Salvataggio delle giornate con errore del server: deve comparire un avviso, non "salvato".
 

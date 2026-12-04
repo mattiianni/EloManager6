@@ -136,3 +136,197 @@ describe('applySemifinalTeamsToFinals — finali dalle semifinali SALVATE (anche
         expect(applySemifinalTeamsToFinals(generatedFinals, none)).toEqual(generatedFinals);
     });
 });
+
+import { checkPlayoffPhaseComplete, planBeatBoxResume } from './beatTheBoxService.ts';
+import { Match } from '../types.ts';
+
+describe('checkPlayoffPhaseComplete — pareggi e risultati mancanti', () => {
+    it('tutto deciso', () => {
+        expect(checkPlayoffPhaseComplete([{ winner: 'team1' }, { winner: 'team2' }], 'semifinali').ok).toBe(true);
+    });
+    it('pareggio: messaggio specifico', () => {
+        const r = checkPlayoffPhaseComplete([{ winner: 'team1' }, { winner: 'draw', sets: [{ team1: 5, team2: 5 }] }], 'semifinali');
+        expect(r.ok).toBe(false);
+        expect(r.reason).toBe('draw');
+        expect(r.message).toBe('Nelle semifinali non sono ammessi pareggi: modifica il punteggio.');
+    });
+    it('risultato mancante', () => {
+        const r = checkPlayoffPhaseComplete([{ winner: 'team1' }, { winner: null }], 'finali');
+        expect(r.reason).toBe('missing');
+        expect(r.message).toBe('Inserisci i risultati di tutte le finali.');
+    });
+    it('pareggio + mancante: vince il messaggio del pareggio', () => {
+        expect(checkPlayoffPhaseComplete([{ winner: 'draw', sets: [{ team1: 3, team2: 3 }] }, { winner: null }], 'finali').reason).toBe('draw');
+    });
+});
+
+describe('planBeatBoxResume — ripresa delle fasi finali', () => {
+    let seq = 0;
+    const mk = (phase: string | null, t1: [string, string], t2: [string, string], winner: Match['winner'] = null): Match => ({
+        id: `db-${++seq}`, tournamentId: 't', date: '2026-12-04', team1: t1, team2: t2, phase: phase as any,
+        sets: winner ? [{ team1: winner === 'team1' ? 6 : (winner === 'draw' ? 3 : 2), team2: winner === 'team2' ? 6 : 3 }] : [{ team1: 0, team2: 0 }],
+        winner,
+    } as Match);
+    const base = (numBoxes: number, storedPlayoffType: string | null, phaseMatches: Match[], tournamentStatus = 'scheduled') =>
+        planBeatBoxResume({ numBoxes, storedPlayoffType, phaseMatches, standings: boxes(numBoxes), date: '2026-12-04', tournamentId: 't', tournamentStatus });
+
+    it('2 box solo finali: riprende le 2 finali salvate', () => {
+        const f1 = mk('final_1_2', ['A1', 'B2'], ['B1', 'A2']);
+        const f2 = mk('final_3_4', ['A3', 'B4'], ['B3', 'A4']);
+        const r = base(2, 'finals_only', [f1, f2]);
+        expect(r.action).toBe('finals');
+        expect(r.expectedTotal).toBe(2);
+        expect(r.semifinals).toEqual([]);
+        expect(r.finals.map(m => m.id)).toEqual([f1.id, f2.id]);
+    });
+
+    it('2 box con semifinali decise e senza finali: finali generate dalle semifinali salvate', () => {
+        const s1 = mk('semifinal', ['A1', 'B2'], ['B3', 'A4'], 'team2');
+        const s2 = mk('semifinal', ['B1', 'A2'], ['A3', 'B4'], 'team1');
+        const r = base(2, 'semifinals', [s1, s2]);
+        expect(r.action).toBe('finals');
+        expect(r.expectedTotal).toBe(4);
+        expect(r.finals.map(m => m.phase)).toEqual(['final_1_2', 'final_3_4']);
+        expect(r.finals[0].team1).toEqual(['B3', 'A4']);
+        expect(r.finals[0].team2).toEqual(['B1', 'A2']);
+        expect(r.finals.every(m => m.id.startsWith('temp-final'))).toBe(true);
+    });
+
+    it('2 box: dopo Bypass le finali usano le squadre REALI delle semifinali', () => {
+        const s1 = mk('semifinal', ['A1', 'A2'], ['B1', 'B2'], 'team1');
+        const s2 = mk('semifinal', ['A3', 'A4'], ['B3', 'B4'], 'team2');
+        const r = base(2, 'semifinals', [s1, s2]);
+        expect(r.finals[0].team1).toEqual(['A1', 'A2']);
+        expect(r.finals[0].team2).toEqual(['B3', 'B4']);
+        expect(r.finals[1].team1).toEqual(['B1', 'B2']);
+        expect(r.finals[1].team2).toEqual(['A3', 'A4']);
+    });
+
+    it('semifinale pareggiata: resta nella fase semifinali', () => {
+        const s1 = mk('semifinal', ['A1', 'B2'], ['B3', 'A4'], 'draw');
+        const s2 = mk('semifinal', ['B1', 'A2'], ['A3', 'B4'], 'team1');
+        expect(base(2, 'semifinals', [s1, s2]).action).toBe('semifinals');
+    });
+
+    it('4 box "solo finali" (regressione): nessuna schermata semifinali vuota', () => {
+        const rows = [
+            mk('final_1_2', ['A1', 'B1'], ['C1', 'D1']), mk('final_3_4', ['A2', 'B2'], ['C2', 'D2']),
+            mk('consolation', ['A3', 'B3'], ['C3', 'D3']), mk('consolation', ['A4', 'B4'], ['C4', 'D4']),
+        ];
+        const r = base(4, null, rows);
+        expect(r.action).toBe('finals');
+        expect(r.playoffType).toBe('finals_only');
+        expect(r.semifinals).toEqual([]);
+        expect(r.finals.map(m => m.id)).toEqual(rows.map(m => m.id));
+    });
+
+    it('4 box con semifinali: 5 partite attese, finali + consolazione generate', () => {
+        const s1 = mk('semifinal', ['A1', 'D2'], ['B2', 'C1'], 'team1');
+        const s2 = mk('semifinal', ['B1', 'C2'], ['A2', 'D1'], 'team2');
+        const r = base(4, 'semifinals', [s1, s2]);
+        expect(r.expectedTotal).toBe(5);
+        expect(r.action).toBe('finals');
+        expect(r.finals.map(m => m.phase)).toEqual(['final_1_2', 'final_3_4', 'consolation']);
+    });
+
+    it('3 box con semifinali (bug preesistente): le semifinali non diventano finali', () => {
+        const s1 = mk('semifinal', ['A1', 'B2'], ['B1', 'C2'], 'team1');
+        const s2 = mk('semifinal', ['C1', 'A2'], ['A3', 'B3'], 'team1');
+        const r = base(3, 'semifinals', [s1, s2]);
+        expect(r.expectedTotal).toBe(5);
+        expect(r.semifinals.map(m => m.id)).toEqual([s1.id, s2.id]);
+        expect(r.finals.map(m => m.phase)).toEqual(['final_1_2', 'final_3_4', 'consolation']);
+    });
+
+    it('dati storici senza fase, 3 box con 5 righe: prime 2 = semifinali, resto = finali salvate', () => {
+        const rows = [
+            mk(null, ['A1', 'B2'], ['B1', 'C2'], 'team1'), mk(null, ['C1', 'A2'], ['A3', 'B3'], 'team2'),
+            mk(null, ['A1', 'B2'], ['A3', 'B3']), mk(null, ['B1', 'C2'], ['C1', 'A2']), mk(null, ['C3', 'A4'], ['B4', 'C4']),
+        ];
+        const r = base(3, null, rows);
+        expect(r.semifinals.map(m => m.id)).toEqual([rows[0].id, rows[1].id]);
+        expect(r.finals.map(m => m.id)).toEqual(rows.slice(2).map(m => m.id));
+    });
+
+    it('dati storici senza fase, 3 box con 3 righe: solo finali', () => {
+        const rows = [mk(null, ['A1', 'B1'], ['C1', 'A2']), mk(null, ['B2', 'C2'], ['A3', 'B3']), mk(null, ['C3', 'A4'], ['B4', 'C4'])];
+        const r = base(3, null, rows);
+        expect(r.playoffType).toBe('finals_only');
+        expect(r.semifinals).toEqual([]);
+        expect(r.finals.map(m => m.id)).toEqual(rows.map(m => m.id));
+    });
+
+    it('dati misti: semifinali salvate come "ordinary" + finali con fase → nessuna schermata vuota', () => {
+        const f12 = mk('final_1_2', ['A1', 'D2'], ['A2', 'D1']);
+        const f34 = mk('final_3_4', ['B2', 'C1'], ['B1', 'C2']);
+        const cons = mk('consolation', ['A3', 'B3'], ['C3', 'D3']);
+        const o1 = mk('ordinary', ['A1', 'D2'], ['B2', 'C1'], 'team1');
+        const o2 = mk('ordinary', ['B1', 'C2'], ['A2', 'D1'], 'team2');
+        const r = base(4, 'semifinals', [f12, f34, cons, o1, o2]);
+        expect(r.semifinals.map(m => m.id)).toEqual([o1.id, o2.id]);
+        expect(r.action).toBe('finals');
+        expect(r.finals.map(m => m.id)).toEqual([f12.id, f34.id, cons.id]);
+    });
+
+    it('torneo completato con tutte le fasi giocate: editor', () => {
+        const rows = [mk('final_1_2', ['A1', 'B2'], ['B1', 'A2'], 'team1'), mk('final_3_4', ['A3', 'B4'], ['B3', 'A4'], 'team2')];
+        expect(base(2, 'finals_only', rows, 'completed').action).toBe('editor');
+    });
+});
+
+import { reuseSavedFinalIds } from './beatTheBoxService.ts';
+
+describe('correzioni dopo la revisione', () => {
+    let seq = 100;
+    const mk = (phase: string | null, t1: [string, string], t2: [string, string], winner: Match['winner'] = null): Match => ({
+        id: `db-${++seq}`, tournamentId: 't', date: '2026-12-04', team1: t1, team2: t2, phase: phase as any,
+        sets: winner ? [{ team1: winner === 'team1' ? 6 : 2, team2: winner === 'team2' ? 6 : 3 }] : [{ team1: 0, team2: 0 }],
+        winner,
+    } as Match);
+    const plan = (numBoxes: number, stored: string | null, rows: Match[], status = 'scheduled') =>
+        planBeatBoxResume({ numBoxes, storedPlayoffType: stored, phaseMatches: rows, standings: boxes(numBoxes), date: '2026-12-04', tournamentId: 't', tournamentStatus: status });
+
+    it('partita 0-0 (non giocata): "inserisci i risultati", non "pareggio"', () => {
+        const r = checkPlayoffPhaseComplete([{ winner: 'draw', sets: [{ team1: 0, team2: 0 }] }], 'semifinali');
+        expect(r.reason).toBe('missing');
+        expect(checkPlayoffPhaseComplete([{ winner: 'draw', sets: [{ team1: 4, team2: 4 }] }], 'semifinali').reason).toBe('draw');
+    });
+
+    it('R1: 4 box "semifinali" salvato, in DB solo le finali (semifinali mai salvate): finali riprese così come sono', () => {
+        const rows = [mk('final_1_2', ['A1', 'D2'], ['A2', 'D1']), mk('final_3_4', ['B2', 'C1'], ['B1', 'C2']), mk('consolation', ['A3', 'B3'], ['C3', 'D3'])];
+        const r = plan(4, 'semifinals', rows);
+        expect(r.action).toBe('finals');
+        expect(r.playoffType).toBe('semifinals');
+        expect(r.finals.map(m => m.id)).toEqual(rows.map(m => m.id));
+        expect(r.finals.some(m => m.id.startsWith('temp'))).toBe(false);
+    });
+
+    it('R1: 2 box "semifinali" salvato con solo la finale 1-2 in DB: nessuna finale inventata dalle classifiche', () => {
+        const f12 = mk('final_1_2', ['A1', 'B2'], ['B1', 'A2']);
+        const r = plan(2, 'semifinals', [f12]);
+        expect(r.finals.map(m => m.id)).toEqual([f12.id]);
+    });
+
+    it('tipo NON salvato con solo finali in DB (4 box): resta "solo finali" con le 4 partite', () => {
+        const rows = [mk('final_1_2', ['A1', 'B1'], ['C1', 'D1']), mk('final_3_4', ['A2', 'B2'], ['C2', 'D2']), mk('consolation', ['A3', 'B3'], ['C3', 'D3']), mk('consolation', ['A4', 'B4'], ['C4', 'D4'])];
+        const r = plan(4, null, rows);
+        expect(r.playoffType).toBe('finals_only');
+        expect(r.finals.map(m => m.id)).toEqual(rows.map(m => m.id));
+    });
+
+    it('R2: Indietro → Procedi riusa gli id delle finali già salvate (niente doppioni)', () => {
+        const saved = [
+            { id: 'real-12', phase: 'final_1_2', team1: ['A1', 'B2'], team2: ['B1', 'A2'], sets: [{ team1: 6, team2: 2 }], winner: 'team1' },
+            { id: 'real-34', phase: 'final_3_4', team1: ['A3', 'B4'], team2: ['B3', 'A4'], sets: [{ team1: 1, team2: 6 }], winner: 'team2' },
+        ];
+        const regenerated = [
+            { id: 'temp-final-0', phase: 'final_1_2', team1: ['B2', 'A1'], team2: ['A2', 'B1'], sets: [], winner: null },
+            { id: 'temp-final-1', phase: 'final_3_4', team1: ['A3', 'A4'], team2: ['B3', 'B4'], sets: [], winner: null },
+        ];
+        const r = reuseSavedFinalIds(regenerated, saved);
+        expect(r.map(m => m.id)).toEqual(['real-12', 'real-34']);
+        expect(r[0].winner).toBe('team1');            // stesse squadre: punteggio salvato mantenuto
+        expect(r[1].winner).toBe(null);               // squadre cambiate: punteggio da reinserire
+        expect(r[1].team1).toEqual(['A3', 'A4']);
+    });
+});

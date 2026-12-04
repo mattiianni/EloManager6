@@ -604,3 +604,220 @@ export function applySemifinalTeamsToFinals<T extends { phase?: string | null; t
         return f;
     });
 }
+
+/**
+ * Controlla che una fase finale (semifinali o finali) sia chiudibile: ogni partita deve avere
+ * un vincitore reale. Il pareggio ha la precedenza sul risultato mancante, così l'utente
+ * riceve il messaggio che spiega cosa correggere.
+ */
+export function checkPlayoffPhaseComplete(
+    matches: { winner?: string | null; sets?: { team1: number; team2: number }[] | null }[],
+    phase: 'semifinali' | 'finali'
+): { ok: boolean; reason: 'draw' | 'missing' | null; message: string } {
+    // Un "pareggio" 0-0 è una partita non ancora giocata: va segnalata come risultato mancante
+    const isRealDraw = (m: { winner?: string | null; sets?: { team1: number; team2: number }[] | null }) =>
+        m.winner === 'draw' && (m.sets || []).some(s => (Number(s.team1) || 0) > 0 || (Number(s.team2) || 0) > 0);
+    if (matches.some(isRealDraw)) {
+        return { ok: false, reason: 'draw', message: `Nelle ${phase} non sono ammessi pareggi: modifica il punteggio.` };
+    }
+    if (!matches.every(hasDecidedWinner)) {
+        return { ok: false, reason: 'missing', message: `Inserisci i risultati di tutte le ${phase}.` };
+    }
+    return { ok: true, reason: null, message: '' };
+}
+
+// ==========================================
+// RIPRESA DELLE FASI FINALI (logica pura)
+// ==========================================
+
+const BTB_FINAL_PHASES = ['final_1_2', 'final_3_4', 'consolation', 'consolation_final', 'finalina'];
+
+type ResumeMatch = Match;
+
+export interface BeatBoxResumePlan {
+    /** 'editor' = torneo completato e chiuso; 'semifinals' / 'finals' = fase da riaprire. */
+    action: 'editor' | 'semifinals' | 'finals';
+    playoffType: PlayoffType;
+    expectedTotal: number;
+    semifinals: ResumeMatch[];
+    finals: ResumeMatch[];
+}
+
+const DUMMY_SF_RESULTS = { sf1Winner: 'team1' as const, sf2Winner: 'team1' as const };
+
+/** Struttura delle fasi finali prevista dal generatore per un tipo: quante partite e se ci sono semifinali. */
+function describePlayoff(numBoxes: number, standings: BoxStanding[], date: string, type: PlayoffType) {
+    const gen = createFinalsMatches(numBoxes, standings, date, DUMMY_SF_RESULTS, type);
+    const semis = gen.semifinals?.length || 0;
+    return { hasSemis: semis > 0, total: semis + gen.finals.length };
+}
+
+const playersOf = (m: { team1: string[]; team2: string[] }) => [...m.team1, ...m.team2];
+
+/**
+ * Unisce le partite generate con quelle già in DB: prima per fase (consolazioni multiple in ordine),
+ * poi le righe senza fase nell'ordine del DB; le posizioni rimaste diventano temporanee.
+ * Le righe in DB non abbinate vengono comunque mantenute in coda (nessun dato perso).
+ */
+function mergeWithDb(
+    generated: Omit<Match, 'id' | 'tournamentId'>[],
+    dbRows: ResumeMatch[],
+    tournamentId: string,
+    tempPrefix: string
+): ResumeMatch[] {
+    const used = new Set<ResumeMatch>();
+    const slots: (ResumeMatch | null)[] = generated.map(g => {
+        const byPhase = dbRows.find(r => !used.has(r) && r.phase && r.phase === g.phase);
+        if (byPhase) { used.add(byPhase); return byPhase; }
+        return null;
+    });
+    const phaseless = dbRows.filter(r => !used.has(r) && (!r.phase || r.phase === 'ordinary'));
+    const result = slots.map((slot, i) => {
+        if (slot) return slot;
+        const legacy = phaseless.shift();
+        if (legacy) { used.add(legacy); return legacy; }
+        return { ...generated[i], id: `${tempPrefix}-${i}`, tournamentId } as ResumeMatch;
+    });
+    dbRows.forEach(r => { if (!used.has(r)) result.push(r); });
+    return result;
+}
+
+/**
+ * Decide da quale fase riprendere un Beat the Box con partite di fase già salvate.
+ * - Il tipo di fase finale viene da `resolveBeatBoxPlayoffType`; i conteggi attesi dal generatore.
+ * - Righe con fase: semifinali e finali si riconoscono dalla fase; righe 'ordinary' (vecchio salvataggio
+ *   senza fase) riempiono prima i posti di semifinale mancanti, poi le finali.
+ * - Righe senza fase (dati storici): si sceglie il tipo il cui numero di partite coincide; prime 2 = semifinali.
+ * - Le finali da generare usano le squadre delle semifinali salvate (anche dopo Bypass).
+ */
+export function planBeatBoxResume(params: {
+    numBoxes: number;
+    storedPlayoffType: string | null | undefined;
+    phaseMatches: ResumeMatch[];
+    standings: BoxStanding[];
+    date: string;
+    tournamentId: string;
+    tournamentStatus: string;
+}): BeatBoxResumePlan {
+    const { numBoxes, storedPlayoffType, phaseMatches, standings, date, tournamentId, tournamentStatus } = params;
+    const resolved = resolveBeatBoxPlayoffType(storedPlayoffType, numBoxes);
+    const alternative: PlayoffType = resolved === 'semifinals' ? 'finals_only' : 'semifinals';
+
+    let playoffType = resolved;
+    let semis: ResumeMatch[] = [];
+    let finalsDb: ResumeMatch[] = [];
+
+    const hasPhases = phaseMatches.some(m => m.phase && m.phase !== 'ordinary');
+    if (hasPhases) {
+        const semisDb = phaseMatches.filter(m => m.phase === 'semifinal');
+        const typedFinals = phaseMatches.filter(m => m.phase && BTB_FINAL_PHASES.includes(m.phase));
+        const ordinary = phaseMatches.filter(m => !m.phase || m.phase === 'ordinary');
+        const resolvedHasSemis = describePlayoff(numBoxes, standings, date, resolved).hasSemis;
+        // Semifinali: righe 'semifinal', oppure righe 'ordinary' (vecchio salvataggio senza fase) se il tipo le prevede
+        const usesSemis = semisDb.length > 0 || (resolvedHasSemis && ordinary.length > 0);
+        if (usesSemis) {
+            if (!describePlayoff(numBoxes, standings, date, resolved).hasSemis) playoffType = alternative;
+            const fill = ordinary.splice(0, Math.max(0, 2 - semisDb.length));
+            semis = [...semisDb, ...fill];
+        } else if (resolvedHasSemis && typedFinals.length > 0) {
+            const storedExplicitSemis = storedPlayoffType === 'semifinals';
+            const alternativeHasSemis = describePlayoff(numBoxes, standings, date, alternative).hasSemis;
+            if (!storedExplicitSemis && !alternativeHasSemis) {
+                // Tipo non salvato e solo finali in DB: il torneo è stato giocato "solo finali"
+                playoffType = alternative;
+            } else {
+                // Semifinali previste ma non salvate (versioni precedenti: "Procedi" non le salvava):
+                // le finali già in DB si riprendono così come sono, senza generarne altre.
+                finalsDb = [...typedFinals, ...ordinary];
+                const total = describePlayoff(numBoxes, standings, date, playoffType).total;
+                const done = phaseMatches.every(m => m.winner && m.sets && m.sets.length > 0);
+                if (tournamentStatus === 'completed' && done) {
+                    return { action: 'editor', playoffType, expectedTotal: total, semifinals: [], finals: finalsDb };
+                }
+                return { action: 'finals', playoffType, expectedTotal: total, semifinals: [], finals: finalsDb };
+            }
+        }
+        finalsDb = [...typedFinals, ...ordinary];
+    } else {
+        const n = phaseMatches.length;
+        const resolvedInfo = describePlayoff(numBoxes, standings, date, resolved);
+        const altInfo = describePlayoff(numBoxes, standings, date, alternative);
+        if (n !== resolvedInfo.total && n === altInfo.total) playoffType = alternative;
+        const info = playoffType === resolved ? resolvedInfo : altInfo;
+        if (info.hasSemis) {
+            semis = phaseMatches.slice(0, 2);
+            finalsDb = phaseMatches.slice(2);
+        } else {
+            finalsDb = [...phaseMatches];
+        }
+    }
+
+    const info = describePlayoff(numBoxes, standings, date, playoffType);
+    const allRowsDone = phaseMatches.every(m => m.winner && m.sets && m.sets.length > 0);
+    if (tournamentStatus === 'completed' && phaseMatches.length >= info.total && allRowsDone) {
+        return { action: 'editor', playoffType, expectedTotal: info.total, semifinals: semis, finals: finalsDb };
+    }
+
+    if (!info.hasSemis) {
+        const generated = createFinalsMatches(numBoxes, standings, date, undefined, playoffType).finals;
+        return {
+            action: 'finals', playoffType, expectedTotal: info.total, semifinals: [],
+            finals: mergeWithDb(generated, finalsDb, tournamentId, 'temp-final'),
+        };
+    }
+
+    // Con semifinali: completa i posti mancanti con le semifinali generate che non si sovrappongono
+    if (semis.length < 2) {
+        const generatedSemis = createFinalsMatches(numBoxes, standings, date, undefined, playoffType).semifinals || [];
+        const usedPlayers = new Set(semis.flatMap(playersOf));
+        generatedSemis.forEach((g, i) => {
+            if (semis.length >= 2) return;
+            if (playersOf(g).some(p => usedPlayers.has(p))) return;
+            semis.push({ ...g, id: `temp-sf-${i}`, tournamentId } as ResumeMatch);
+            playersOf(g).forEach(p => usedPlayers.add(p));
+        });
+    }
+
+    const semisDecided = semis.length === 2 && semis.every(m => hasDecidedWinner(m) && m.sets && m.sets.length > 0);
+    if (!semisDecided) {
+        return { action: 'semifinals', playoffType, expectedTotal: info.total, semifinals: semis, finals: [] };
+    }
+
+    const sfResults = {
+        sf1Winner: semis[0].winner as 'team1' | 'team2',
+        sf2Winner: semis[1].winner as 'team1' | 'team2',
+    };
+    const generatedFinals = applySemifinalTeamsToFinals(
+        createFinalsMatches(numBoxes, standings, date, sfResults, playoffType).finals,
+        semis
+    );
+    return {
+        action: 'finals', playoffType, expectedTotal: info.total, semifinals: semis,
+        finals: mergeWithDb(generatedFinals, finalsDb, tournamentId, 'temp-final'),
+    };
+}
+
+/**
+ * "Procedi alle Finali" rigenera le finali dalle semifinali: se per la stessa fase esiste già una partita
+ * salvata (es. dopo Indietro → Procedi), se ne riusa l'id per non creare un doppione in DB. Il punteggio
+ * salvato si tiene solo se le squadre non sono cambiate.
+ */
+export function reuseSavedFinalIds<T extends { id: string; phase?: string | null; team1: string[]; team2: string[]; sets?: any; winner?: any }>(
+    newFinals: T[],
+    savedRows: { id: string; phase?: string | null; team1: string[]; team2: string[]; sets?: any; winner?: any }[]
+): T[] {
+    const used = new Set<string>();
+    const key = (t: string[]) => [...t].sort().join(',');
+    return newFinals.map(f => {
+        const saved = savedRows.find(r => !used.has(r.id) && r.phase && r.phase === f.phase);
+        if (!saved) return f;
+        used.add(saved.id);
+        const sameTeams = key(saved.team1) === key(f.team1) && key(saved.team2) === key(f.team2);
+        return {
+            ...f,
+            id: saved.id,
+            sets: sameTeams ? saved.sets : f.sets,
+            winner: sameTeams ? saved.winner : (f.winner ?? null),
+        };
+    });
+}

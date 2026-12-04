@@ -17,23 +17,37 @@ Aggiunte dopo i problemi delle release 6.12.4-6.12.10 (stampa iOS rotta, Torneo 
 9. **Regola Mandatory Coerenza Grafica e di Stile delle Stampe**:
    - Ogni nuova implementazione o aggiornamento delle stampe deve avere tassativamente le caratteristiche di quelle già esistenti. Tutte le stampe dell'applicazione devono essere perfettamente coerenti tra di loro, senza inventare nuovi stili o varianti non autorizzate. Il riferimento assoluto di stile per layout, intestazioni, tabelle, colori, bordi, font e footer è la stampa **"Beat the Box"**.
 
-## Non ancora rilasciato
+## 6.13.9 — 2026-12-04
 ### Corretto
-- Beat the Box, ripresa a semifinali giocate: le finali ora nascono dalle semifinali SALVATE (anche dopo un
-  Bypass), non dalle classifiche dei box. Le semifinali si riconoscono dalla fase salvata e non dalla posizione.
+- Beat the Box, ripresa delle fasi finali (Tornei/Risultati): nuova logica unica e testata (`planBeatBoxResume`).
+  Le finali nascono dalle semifinali SALVATE (anche dopo un Bypass); semifinali e finali si riconoscono dalla fase
+  salvata; il numero di partite atteso viene dal generatore (prima era scritto a mano e sbagliato per 3 e 4+ box).
+  Corretti: 4 box "solo finali" con finali salvate apriva una schermata semifinali vuota e bloccante (regressione
+  del commit precedente); 3 box con semifinali mostrava le semifinali come finali (difetto preesistente); dati
+  misti salvati senza fase. I tornei storici senza fase si riaprono come prima. Se in DB ci sono finali ma non
+  le semifinali (salvate con versioni precedenti), le finali vengono riprese così come sono, senza inventarne altre.
+- Beat the Box, "Procedi alle Finali" da Risultati: ora salva le semifinali prima di passare alle finali (prima
+  restavano solo in memoria e, riaprendo, le finali salvate risultavano senza semifinali); usa il tipo di fase
+  della ripresa; se le finali erano già salvate (Indietro → Procedi) ne riusa le righe invece di crearne doppioni.
 - Beat the Box, partite salvate al completamento: semifinali e finali ora inviano la loro fase (prima finivano
   come "ordinary", venivano escluse dalla stampa e accettavano pareggi). L'id delle partite salvate viene letto
   dalla risposta del server (`matchId`). Il completamento invia la flag di Bypass come le altre fasi.
 - Beat the Box, pareggi: in semifinale e in finale il flusso non accetta più un pareggio come vincitore
-  (prima sceglieva in silenzio la seconda squadra e il salvataggio falliva a fine torneo).
+  (prima sceglieva in silenzio la seconda squadra e il salvataggio falliva a fine torneo). Avviso specifico
+  "Nelle semifinali/finali non sono ammessi pareggi". Nota: nel commit precedente questa correzione era
+  dichiarata ma non applicata al flusso di creazione; ora lo è.
 - Beat the Box, tornei a 3 box senza tipo di fase salvato: la fase finale generata a runtime è coerente
   con l'app (semifinali).
 - Stampa del foglio in bianco: il nome visualizzato veniva passato come tipo di fase, quindi il foglio
   con semifinali risultava sempre spento. Ora il nome va nel titolo e il tipo di fase nel suo parametro.
-  Torneo Personale a 2 box: il foglio in bianco resta a semifinali come prima.
+  Torneo Personale: il foglio in bianco segue le fasi configurate (semifinali solo se previste); nel commit
+  precedente era fisso a semifinali (regressione). Nella 6.13.8, da Risultati, usciva sempre "solo finali".
 - Eliminazione di un Torneo a Squadre (con storico ELO): ripristino ELO e cancellazione in un'unica
   transazione. Prima un errore a metà lasciava dati parziali.
-- Salvataggio delle giornate: un errore del server ora viene mostrato come errore e non come successo.
+- Salvataggio delle fasi finali ("Salva"): un errore del server viene mostrato con il suo messaggio e non come
+  successo. Le partite di fase non ancora giocate (0-0) non vengono più inviate al server, che le rifiutava
+  bloccando l'intero salvataggio (regressione del commit precedente); dopo un errore a metà le partite già
+  salvate tengono il loro id, quindi un nuovo "Salva" non crea duplicati.
 
 ## 6.13.8 — 2026-11-28
 ### Corretto

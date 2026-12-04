@@ -15,7 +15,7 @@ import {
  BoxData,
  BoxStanding,
  PlayoffType,
- hasDecidedWinner,
+ checkPlayoffPhaseComplete,
 } from '../services/beatTheBoxService.ts';
 import Card from './ui/Card.tsx';
 import Button from './ui/Button.tsx';
@@ -451,9 +451,9 @@ const BeatTheBoxFlow: React.FC<BeatTheBoxFlowProps> = ({
  // Da semifinali a finali
  const handleSemifinalsComplete = () => {
  // Verifica che tutte le semifinali abbiano un vincitore
- const allComplete = semifinalMatches.every(m => m.winner);
- if (!allComplete) {
- showHIGAlert('Inserisci i risultati di tutte le semifinali.');
+ const semisCheck = checkPlayoffPhaseComplete(semifinalMatches, 'semifinali');
+ if (!semisCheck.ok) {
+ showHIGAlert(semisCheck.message);
  return;
  }
  
@@ -496,9 +496,9 @@ const BeatTheBoxFlow: React.FC<BeatTheBoxFlowProps> = ({
  // Completa torneo e salva
  const handleComplete = async () => {
  // Verifica che tutte le finali abbiano un vincitore
- const allComplete = finalMatches.every(m => m.winner);
- if (!allComplete) {
- showHIGAlert('Inserisci i risultati di tutte le finali.');
+ const finalsCheck = checkPlayoffPhaseComplete(finalMatches, 'finali');
+ if (!finalsCheck.ok) {
+ showHIGAlert(finalsCheck.message);
  return;
  }
  

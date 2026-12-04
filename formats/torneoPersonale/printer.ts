@@ -2,6 +2,7 @@ import { Match, Tournament, Player, TournamentType } from '../../types.ts';
 import { TournamentPrinter } from '../types.ts';
 import { printBeatTheBoxComplete, printBeatTheBoxBlank } from '../../services/printService.ts';
 import { groupMatchesByPlayerSets } from '../../services/beatTheBoxService.ts';
+import { resolveCustomBlankPlayoffType } from '../../utils/customTournamentFlowLogic.ts';
 
 export const generateTorneoPersonalePdfHtml = (
     tournament: Tournament,
@@ -43,7 +44,8 @@ export const generateTorneoPersonalePdfHtml = (
         ) as any as string;
     }
 
-    return printBeatTheBoxBlank({ ...tournament, name: displayNameOverride || tournament.name } as any, boxesData, getPlayerById, 'semifinals') as any as string;
+    // Tipo di fase finale dalle fasi configurate del Torneo Personale (non fisso)
+    return printBeatTheBoxBlank({ ...tournament, name: displayNameOverride || tournament.name } as any, boxesData, getPlayerById, resolveCustomBlankPlayoffType(tournament.customFlowConfig)) as any as string;
 };
 
 export const TorneoPersonalePrinter: TournamentPrinter = {
