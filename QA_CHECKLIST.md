@@ -14,6 +14,9 @@ Eseguire ogni formato in stato `scheduled` e `completed`:
 - Round Robin + Finali con "Semifinali + Finali": schermata "Semifinali" con "Semifinale 1 / 2" e "Procedi alle Finali"
   (nessuna conferma di finalizzazione); classifica finale e report con il podio deciso da finale e finale 3°-4°.
 - Gironi + Fase Finale: classifica finale con il podio deciso da finale e finalina, poi le altre coppie per punti.
+- Tornei → card sotto la giornata: Messicano (tutti i turni), Torneo Libero e Eliminazione Diretta con risultati inseriti
+  dalle card; nessun "Errore durante il salvataggio"; Messicano e Torneo Personale si concludono da "In Corso".
+- Torneo a Squadre → Modifica squadra con nomi simili a giocatori esistenti: compare la finestra "giocatore simile".
 - Round Robin + Finali: numero pari e dispari di coppie; solo girone, finale, semifinali; andata/ritorno.
 - Gironi + Fase Finale: 2 e 3 gironi; con e senza teste di serie.
 - Beat the Box: 4, 6 e 8 coppie.

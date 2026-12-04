@@ -1625,6 +1625,38 @@ const DrawPage: React.FC<DrawPageProps> = ({
         );
     }
 
+    // Finestra "giocatore simile": serve sia nella pagina principale sia nella modifica squadra del Torneo a Squadre
+    // (prima mancava in quest'ultima: "Conferma" restava senza risposta se un nome somigliava a un giocatore esistente)
+    const similarityModal = (
+            <PlayerSimilarityModal
+                isOpen={isSimilarityModalOpen}
+                onClose={() => setIsSimilarityModalOpen(false)}
+                candidates={currentSimilarityCandidates}
+                inputName={similarityCheckQueue[0]?.name || ''}
+                inputSurname={similarityCheckQueue[0]?.surname || ''}
+                onCreateNew={() => {
+                    setIsSimilarityModalOpen(false);
+                    // Procedi al prossimo senza collegare ID
+                    processNextSimilarityCheck(similarityCheckQueue.slice(1), similarityCheckCurrentPlayers);
+                }}
+                onSelect={(selectedPlayer) => {
+                    setIsSimilarityModalOpen(false);
+                    const currentCheck = similarityCheckQueue[0];
+                    const updatedPlayers = [...similarityCheckCurrentPlayers];
+                    updatedPlayers[currentCheck.index] = {
+                        id: selectedPlayer.id,
+                        name: selectedPlayer.name,
+                        surname: selectedPlayer.surname,
+                        currentElo: selectedPlayer.currentElo,
+                    };
+                    // Update UI state so it reflects immediately
+                    setEditTeamPlayers(updatedPlayers);
+                    // Procedi al prossimo passing the updated players array
+                    processNextSimilarityCheck(similarityCheckQueue.slice(1), updatedPlayers);
+                }}
+            />
+    );
+
     if (teamTournamentToConfigure && teamTournamentTeamToEdit) {
         return (
             <div className="max-w-4xl mx-auto">
@@ -1781,6 +1813,7 @@ const DrawPage: React.FC<DrawPageProps> = ({
                         </div>
                     </form>
                 </Card>
+                {similarityModal}
             </div>
         );
     }
@@ -2621,33 +2654,7 @@ const DrawPage: React.FC<DrawPageProps> = ({
                 </div>
                 )}
             </div>
-            <PlayerSimilarityModal
-                isOpen={isSimilarityModalOpen}
-                onClose={() => setIsSimilarityModalOpen(false)}
-                candidates={currentSimilarityCandidates}
-                inputName={similarityCheckQueue[0]?.name || ''}
-                inputSurname={similarityCheckQueue[0]?.surname || ''}
-                onCreateNew={() => {
-                    setIsSimilarityModalOpen(false);
-                    // Procedi al prossimo senza collegare ID
-                    processNextSimilarityCheck(similarityCheckQueue.slice(1), similarityCheckCurrentPlayers);
-                }}
-                onSelect={(selectedPlayer) => {
-                    setIsSimilarityModalOpen(false);
-                    const currentCheck = similarityCheckQueue[0];
-                    const updatedPlayers = [...similarityCheckCurrentPlayers];
-                    updatedPlayers[currentCheck.index] = {
-                        id: selectedPlayer.id,
-                        name: selectedPlayer.name,
-                        surname: selectedPlayer.surname,
-                        currentElo: selectedPlayer.currentElo,
-                    };
-                    // Update UI state so it reflects immediately
-                    setEditTeamPlayers(updatedPlayers);
-                    // Procedi al prossimo passing the updated players array
-                    processNextSimilarityCheck(similarityCheckQueue.slice(1), updatedPlayers);
-                }}
-            />
+            {similarityModal}
 
         </div>
     );

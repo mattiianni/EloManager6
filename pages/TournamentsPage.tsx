@@ -15,6 +15,7 @@ import { HIGAlert } from '../components/ui/HIGAlert';
 import { TrashIcon, PrintIcon, PencilIcon, ChevronDownIcon, TrophyIcon } from '../components/ui/Icons.tsx';
 import { getTournamentDisplayName } from '../utils/tournamentLabels.ts';
 import { formatPlayerName } from '../utils/format.ts';
+import { canAutoCompleteAfterSingleMatch } from '../utils/singleMatchAutoComplete.ts';
 import TpraBracketView from '../components/TpraBracketView.tsx';
 import { normalizeTournamentRounds } from '../utils/tournamentRounds.ts';
 import { MATCH_OUTCOME, outcomeErrorMessage, validateMatchOutcome } from '../utils/matchOutcome.js';
@@ -173,18 +174,20 @@ const TournamentsPage: React.FC<TournamentsPageProps> = ({
             // I tornei multifase non possono essere chiusi contando soltanto le
             // partite attualmente presenti: dopo gironi/box/round robin devono
             // ancora essere create e disputate le rispettive fasi conclusive.
-            const isMultiPhaseTournament = parentTournament && [
-                TournamentType.GironiFaseFinale,
-                TournamentType.RoundRobinFinali,
-                TournamentType.BeatTheBox,
-            ].includes(parentTournament.type);
-            if (parentTournament && parentTournament.status !== 'completed' && !isMultiPhaseTournament) {
+            // Lo stesso vale per Messicano (i turni successivi nascono dalla classifica) e Torneo Personale
+            // (le fasi successive nascono dai risultati): si concludono dal loro flusso "In Corso".
+            if (parentTournament && parentTournament.status !== 'completed' && canAutoCompleteAfterSingleMatch(parentTournament.type)) {
                 const tournamentMatches = matches.filter(m => m.tournamentId === parentTournament.id);
                 const allOtherDone = tournamentMatches
                     .filter(m => m.id !== selectedSingleMatch.id)
                     .every(m => m.winner !== null);
                 if (allOtherDone) {
-                    await completeTournament(parentTournament.id);
+                    try {
+                        await completeTournament(parentTournament.id);
+                    } catch (completeErr) {
+                        // Il risultato è già salvato: non va segnalato come errore di salvataggio
+                        console.error('Chiusura automatica del torneo non riuscita:', completeErr);
+                    }
                 }
             }
 

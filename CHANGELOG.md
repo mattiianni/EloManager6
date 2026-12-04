@@ -37,6 +37,15 @@ Aggiunte dopo i problemi delle release 6.12.4-6.12.10 (stampa iOS rotta, Torneo 
   e report stampato) ignorava le finali e restava quella a punti. Ora il podio segue finale e finale 3°-4°.
 - Gironi + Fase Finale (difetto preesistente): la classifica finale di fine torneo ignorava finale e finalina. Ora il
   podio segue le finali, poi le altre coppie per punti.
+- Tornei → card delle partite sotto la giornata (difetto preesistente, segnalato da Mattia il 04/12/2026): nel
+  **Messicano** il risultato inserito dalla card dava "Errore durante il salvataggio" appena tutte le partite del turno
+  avevano un risultato. Il risultato in realtà era salvato, ma l'app provava a chiudere il torneo (turni successivi non
+  ancora creati) e il server lo rifiutava. Ora Messicano e Torneo Personale non vengono chiusi dalle card (si
+  concludono da "In Corso"), come già Gironi, Round Robin + Finali e Beat the Box; se la chiusura automatica degli
+  altri formati non riesce, il risultato salvato non viene più segnalato come errore.
+- Torneo a Squadre → Modifica squadra (difetto preesistente): se un giocatore inserito somigliava a uno già esistente,
+  "Conferma" non faceva nulla, perché la finestra "giocatore simile" non veniva mostrata in quella schermata. Ora
+  compare e si può collegare il giocatore esistente o crearne uno nuovo.
 
 ## 6.14.1 — 2026-12-04
 ### Corretto
