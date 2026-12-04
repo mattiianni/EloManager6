@@ -1,4 +1,4 @@
-export const APP_VERSION = '6.14.0';
+export const APP_VERSION = '6.14.1';
 export const APP_MONTH = 'Dic 2026';
 
 export const INITIAL_ELO = 1500;

@@ -1245,7 +1245,9 @@ app.post('/api/admin/transfer/tournament', requireAdmin, async (req, res) => {
 
         const tRows = await sql`
             SELECT id, name, type, date, club, status, americano_fields, americano_scoring_type, final_standings,
-                   giornata_name, num_gironi, team_tournament_root_id
+                   giornata_name, num_gironi, team_tournament_root_id,
+                   playoff_type, gironi_playoff_type, round_robin_playoff_type, round_robin_fields, round_robin_home_away,
+                   custom_flow_config, player_mode, num_campi, playoffs_customized, parent_tournament_name, day_label
             FROM tournaments
             WHERE id = ${tournamentId}
               AND workspace_id = ${sourceWorkspaceId}
@@ -1263,7 +1265,9 @@ app.post('/api/admin/transfer/tournament', requireAdmin, async (req, res) => {
         const tournamentsToCopy = isTeamTournament
             ? await sql`
                 SELECT id, name, type, date, club, status, americano_fields, americano_scoring_type, final_standings,
-                       giornata_name, num_gironi, team_tournament_root_id
+                       giornata_name, num_gironi, team_tournament_root_id,
+                       playoff_type, gironi_playoff_type, round_robin_playoff_type, round_robin_fields, round_robin_home_away,
+                       custom_flow_config, player_mode, num_campi, playoffs_customized, parent_tournament_name, day_label
                 FROM tournaments
                 WHERE workspace_id = ${sourceWorkspaceId}
                   AND (id = ${sourceRootId} OR team_tournament_root_id = ${sourceRootId})
@@ -1277,7 +1281,8 @@ app.post('/api/admin/transfer/tournament', requireAdmin, async (req, res) => {
         const oldMatches = isTeamTournament
             ? []
             : await sql`
-                SELECT id, date, team1_p1_id, team1_p2_id, team2_p1_id, team2_p2_id, sets, winner, tournament_id, created_at
+                SELECT id, date, team1_p1_id, team1_p2_id, team2_p1_id, team2_p2_id, sets, winner, tournament_id, created_at,
+                       round_number, group_number, phase
                 FROM matches
                 WHERE workspace_id = ${sourceWorkspaceId}
                   AND tournament_id = ANY(${oldTournamentIds}::uuid[])
@@ -1362,13 +1367,19 @@ app.post('/api/admin/transfer/tournament', requireAdmin, async (req, res) => {
                     id, name, type, date, club, status,
                     americano_fields, americano_scoring_type, final_standings,
                     giornata_name, num_gironi, team_tournament_root_id,
+                    playoff_type, gironi_playoff_type, round_robin_playoff_type, round_robin_fields, round_robin_home_away,
+                    custom_flow_config, player_mode, num_campi, playoffs_customized, parent_tournament_name, day_label,
                     workspace_id
                 )
                 VALUES (
                     ${newId}, ${t.name}, ${t.type}, ${t.date}, ${t.club}, ${t.status},
-                    ${t.americano_fields ?? null}, ${t.americano_scoring_type ?? null}, ${t.final_standings ?? null},
+                    ${t.americano_fields ?? null}, ${t.americano_scoring_type ?? null}, ${t.final_standings ? JSON.stringify(t.final_standings) : null}::jsonb,
                     ${t.giornata_name ?? null}, ${t.num_gironi ?? null},
                     ${newTeamRootId},
+                    ${t.playoff_type ?? null}, ${t.gironi_playoff_type ?? 'semifinals'}, ${t.round_robin_playoff_type ?? null},
+                    ${t.round_robin_fields ?? null}, ${!!t.round_robin_home_away},
+                    ${t.custom_flow_config ? JSON.stringify(t.custom_flow_config) : null}::jsonb, ${t.player_mode ?? null}, ${t.num_campi ?? null},
+                    ${!!t.playoffs_customized}, ${t.parent_tournament_name ?? null}, ${t.day_label ?? null},
                     ${destinationWorkspaceId}
                 )
             `);
@@ -1391,12 +1402,14 @@ app.post('/api/admin/transfer/tournament', requireAdmin, async (req, res) => {
             txQueries.push(sql`
                 INSERT INTO matches (
                     id, date, team1_p1_id, team1_p2_id, team2_p1_id, team2_p2_id,
-                    sets, winner, tournament_id, workspace_id, created_at
+                    sets, winner, tournament_id, workspace_id, created_at,
+                    round_number, group_number, phase
                 )
                 VALUES (
                     ${newId}, ${m.date},
                     ${mapPid(m.team1_p1_id)}, ${mapPid(m.team1_p2_id)}, ${mapPid(m.team2_p1_id)}, ${mapPid(m.team2_p2_id)},
-                    ${m.sets}, ${m.winner ?? null}, ${newTournamentId}, ${destinationWorkspaceId}, ${m.created_at ?? m.date}
+                    ${JSON.stringify(Array.isArray(m.sets) ? m.sets : [])}::jsonb, ${m.winner ?? null}, ${newTournamentId}, ${destinationWorkspaceId}, ${m.created_at ?? m.date},
+                    ${m.round_number ?? null}, ${m.group_number ?? null}, ${m.phase ?? null}
                 )
             `);
         }

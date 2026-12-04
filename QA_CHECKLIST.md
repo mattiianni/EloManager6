@@ -80,6 +80,14 @@ Regola: ogni formato mostra la sua etichetta standard (Americano, Beat the Box, 
 2. "Stampa Riepilogo": intestazione e titolo del documento col nome del torneo madre.
 3. Torneo singolo (senza serie): il titolo è il nome del torneo.
 
+## Invia dati (Pannello Admin)
+- Copia di un torneo di ogni formato verso un altro workspace: deve riuscire e la copia deve avere le stesse partite,
+  fasi (semifinali/finali), turni, configurazione (es. turni del Messicano) e storico ELO dell'originale.
+
+## ELO nel riepilogo di fine Beat the Box (da provare dall'utente)
+- Completa un Beat the Box (da Risultati e dal flusso di creazione): le variazioni della "Classifica Individuale"
+  devono coincidere con quelle di Classifiche/Statistiche e del profilo giocatore per quella giornata.
+
 ## Sessione breve (da provare dall'utente, con login reale)
 1. Admin → Sessione breve: scegli una giornata (ricerca, raggruppamento per workspace e serie), codice 6 cifre, durata
    6/12/24 ore; "Crea sessione" mostra codice, link, Copia/Condividi. Codice già usato (anche un codice normale) →

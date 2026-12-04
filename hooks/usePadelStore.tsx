@@ -16,7 +16,9 @@ interface PadelStore {
     addMatch: (match: Omit<Match, 'id'>) => Promise<void>;
     // FIX: Changed `newTournament` type to `Omit<Tournament, 'id'>` to match the implementation and the caller's data structure.
     // FIX: Match type for addMultipleMatches should exclude 'tournamentId' since backend assigns it
-    addMultipleMatches: (matches: Omit<Match, 'id' | 'tournamentId'>[], newTournament: Omit<Tournament, 'id'>) => Promise<void>;
+    addMultipleMatches: (matches: Omit<Match, 'id' | 'tournamentId'>[], newTournament: Omit<Tournament, 'id'>) => Promise<string | undefined>;
+    /** Storico ELO registrato dal server per una giornata (senza aggiornare lo stato dello store). */
+    fetchEventEloHistory: (eventId: string) => Promise<EloHistoryEntry[]>;
     deleteMatch: (matchId: string) => Promise<void>;
     updateTournamentMatches: (matchUpdates: Array<{ matchId: string; sets: SetScore[]; winner?: Match['winner']; team1?: string[]; team2?: string[] }>, skipRefresh?: boolean) => Promise<void>;
     cascadeResetTournament: (tournamentId: string, phaseMatchIds: string[], skipRefresh?: boolean) => Promise<void>;
@@ -200,7 +202,7 @@ export const PadelStoreProvider: React.FC<{ children: React.ReactNode; bootstrap
         await fetchData(); // The backend will have recalculated ELOs, so refetch everything.
     };
     
-    const addMultipleMatches = async (matchDataList: Omit<Match, 'id'>[], newTournamentData: Omit<Tournament, 'id'>): Promise<void> => {
+    const addMultipleMatches = async (matchDataList: Omit<Match, 'id'>[], newTournamentData: Omit<Tournament, 'id'>): Promise<string | undefined> => {
         const sortedMatches = matchDataList.map(match => ({
             groupNumber: match.groupNumber ?? null,
             phase: match.phase ?? null,
@@ -223,13 +225,14 @@ export const PadelStoreProvider: React.FC<{ children: React.ReactNode; bootstrap
         bulkSaveKeysRef.current.set(signature, requestId);
         const operation = (async () => {
             try {
-                await apiRequest('/api/tournaments/bulk-matches', {
+                const saved = await apiRequest<{ tournamentId?: string }>('/api/tournaments/bulk-matches', {
                     method: 'POST',
                     headers: { 'Idempotency-Key': requestId },
                     body: JSON.stringify({ matches: matchDataList, tournament: newTournamentData, requestId }),
                 });
                 bulkSaveKeysRef.current.delete(signature);
                 await fetchData();
+                return saved?.tournamentId;
             } catch (error) {
                 console.error('Failed to add multiple matches:', error);
                 throw error;
@@ -239,6 +242,11 @@ export const PadelStoreProvider: React.FC<{ children: React.ReactNode; bootstrap
         })();
         bulkSaveInFlightRef.current.set(signature, operation);
         return operation;
+    };
+
+    const fetchEventEloHistory = async (eventId: string): Promise<EloHistoryEntry[]> => {
+        const data = await apiRequest<{ eloHistory: EloHistoryEntry[] }>(bootstrapUrl);
+        return (data.eloHistory || []).filter(h => h.eventId === eventId);
     };
 
     const updateTournamentMatches = async (matchUpdates: Array<{ matchId: string; sets: SetScore[]; winner?: Match['winner']; team1?: string[]; team2?: string[] }>, skipRefresh = false): Promise<void> => {
@@ -494,6 +502,7 @@ export const PadelStoreProvider: React.FC<{ children: React.ReactNode; bootstrap
             getTeamTournamentFixtures,
             updateTournament,
             completeTournament,
+            fetchEventEloHistory,
             createMexicanTournament,
             saveMexicanProgress,
             getPlayerById

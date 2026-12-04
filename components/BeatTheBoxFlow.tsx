@@ -25,6 +25,7 @@ import BeatTheBoxAnimation from './ui/BeatTheBoxAnimation.tsx';
 import { PrintIcon, BoxIcon } from './ui/Icons.tsx';
 import { printBeatTheBoxBlank, printBeatTheBoxComplete } from '../services/printService.ts';
 import { showHIGAlert } from '../utils/higDialogService.ts';
+import { applyServerEloDeltas, serverDeltasForEvent } from '../utils/serverEloDeltas.ts';
 import { SFIcon } from './ui/SFIcon.tsx';
 import { PlayoffBypassHeader } from './ui/PlayoffBypassHeader.tsx';
 import { PlayoffMatchCard } from './ui/PlayoffMatchCard.tsx';
@@ -49,7 +50,9 @@ const BeatTheBoxFlow: React.FC<BeatTheBoxFlowProps> = ({
  tournamentName,
  giornataName,
 }) => {
- const { addMultipleMatches, getPlayerById } = usePadelStore();
+ const { addMultipleMatches, getPlayerById, fetchEventEloHistory } = usePadelStore();
+ // Variazioni ELO registrate dal server dopo il salvataggio (le uniche reali)
+ const [serverEloDeltas, setServerEloDeltas] = useState<Map<string, number>>(() => new Map());
  
  // Da 4 coppie (8 persone) si sceglie tra "Solo Finali" e "Semifinali + Finali". Da 5 box (10 coppie) in su
  // esistono solo le semifinali: nessuna scelta, si parte direttamente.
@@ -201,7 +204,7 @@ const BeatTheBoxFlow: React.FC<BeatTheBoxFlowProps> = ({
 		const allPlayers: Player[] = boxesData.length ? boxesData.flatMap(b => b.players) : [];
 		const uniquePlayersMap = new Map<string, Player>();
 		allPlayers.forEach(p => uniquePlayersMap.set(p.id, p));
-		return Array.from(uniquePlayersMap.values())
+		const localStandings = Array.from(uniquePlayersMap.values())
 			.map(p => {
 				const stats = playerStats.get(p.id) || { gamesWon: 0, gamesLost: 0 };
 				const winPercentage = (stats.gamesWon + stats.gamesLost) > 0 
@@ -218,7 +221,9 @@ const BeatTheBoxFlow: React.FC<BeatTheBoxFlowProps> = ({
 			})
 			.sort((a, b) => b.eloChange - a.eloChange)
 			.map((e, idx) => ({ ...e, rank: idx + 1 }));
-	}, [allMatches, semifinalMatches, finalMatches, tournamentDate, computeIndividualEloChanges, boxesData]);
+		// Dopo il salvataggio si mostrano le variazioni registrate dal server (il calcolo locale è solo la riserva)
+		return applyServerEloDeltas(localStandings, serverEloDeltas);
+	}, [allMatches, semifinalMatches, finalMatches, tournamentDate, computeIndividualEloChanges, boxesData, serverEloDeltas]);
  
  // Funzione per stampare il tabellone vuoto
  const handlePrintBlank = () => {
@@ -530,8 +535,16 @@ const BeatTheBoxFlow: React.FC<BeatTheBoxFlowProps> = ({
  };
  
  console.log('🔄 Salvando torneo Beat the Box completo...');
- await addMultipleMatches(allMatchesForSave, tournamentData);
+ const savedTournamentId = await addMultipleMatches(allMatchesForSave, tournamentData);
  console.log('✅ Torneo salvato con successo');
+ if (savedTournamentId) {
+     try {
+         const history = await fetchEventEloHistory(savedTournamentId);
+         setServerEloDeltas(serverDeltasForEvent(history, savedTournamentId));
+     } catch (eloError) {
+         console.warn('Storico ELO del server non disponibile, mostro il calcolo locale', eloError);
+     }
+ }
  
  // Mostra riepilogo risultati
  setShowCompleteSuccess(true);

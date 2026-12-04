@@ -17,6 +17,19 @@ Aggiunte dopo i problemi delle release 6.12.4-6.12.10 (stampa iOS rotta, Torneo 
 9. **Regola Mandatory Coerenza Grafica e di Stile delle Stampe**:
    - Ogni nuova implementazione o aggiornamento delle stampe deve avere tassativamente le caratteristiche di quelle già esistenti. Tutte le stampe dell'applicazione devono essere perfettamente coerenti tra di loro, senza inventare nuovi stili o varianti non autorizzate. Il riferimento assoluto di stile per layout, intestazioni, tabelle, colori, bordi, font e footer è la stampa **"Beat the Box"**.
 
+## 6.14.1 — 2026-12-04
+### Corretto
+- Beat the Box, riepilogo di fine giornata (da Risultati / sessione breve e dal flusso di creazione): la "Classifica
+  Individuale (Var. ELO)" ricalcolava l'ELO nel browser con regole semplificate e non coincideva con quello applicato
+  dal server (es. prova del 04/12/2026: popup Carla +34,7, storico +24,7). Ora mostra le variazioni registrate dal
+  server nello storico ELO; il calcolo locale resta solo come riserva se lo storico non è raggiungibile.
+- Pannello Admin → "Invia dati" (difetto preesistente, trovato nella campagna di controlli del 04/12/2026): la copia di
+  un torneo classico con partite falliva sempre ("sintassi JSON non valida": i punteggi venivano passati al database
+  come array invece che come JSON). Inoltre la copia perdeva fase, turno e girone delle partite, tipo di fase finale,
+  configurazione di Round Robin / Gironi / Messicano (turni e campi), modalità giocatori, campi, Bypass e nome della
+  serie. Ora la copia è identica all'originale (verificato su Beat the Box, Americano, Messicano, Round Robin + Finali
+  e Torneo Libero copiati da dati reali in un workspace di prova, poi eliminato).
+
 ## 6.14.0 — 2026-12-04
 ### Aggiunto
 - **Sessione breve** (Pannello Admin → tab "Sessione breve", "Sessioni" su iPhone): l'admin crea un codice di 6 cifre e un

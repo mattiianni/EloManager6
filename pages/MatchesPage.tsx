@@ -35,6 +35,7 @@ import { PlayoffBypassHeader } from '../components/ui/PlayoffBypassHeader.tsx';
 import { PlayoffMatchCard } from '../components/ui/PlayoffMatchCard.tsx';
 import { getAssignedPlayerIdsInPhase, getPlayoffPhaseTeamsError } from '../utils/playoffBypass.ts';
 import { planPhaseSave, applySavedIds } from '../utils/phaseSave.ts';
+import { applyServerEloDeltas, serverDeltasForEvent } from '../utils/serverEloDeltas.ts';
 
 // Helper: build fetch headers with auth token
 const authHeaders = (): Record<string, string> => {
@@ -283,7 +284,7 @@ interface MatchesPageProps {
 }
 
 const MatchesPage: React.FC<MatchesPageProps> = ({ tournamentToOpen, setTournamentToOpen, onNavigateToTeamTournamentMatchdayResults, setActivePage, sessionMode = false }) => {
- const { players, matches, tournaments, eloHistory, addMatch, deleteMatch, getPlayerById, deleteTournament, updateTournamentMatches, cascadeResetTournament, loading, fetchData } = usePadelStore();
+ const { players, matches, tournaments, eloHistory, addMatch, deleteMatch, getPlayerById, deleteTournament, updateTournamentMatches, cascadeResetTournament, loading, fetchData, fetchEventEloHistory } = usePadelStore();
  const [team1Player1, setTeam1Player1] = useState('');
  const [team1Player2, setTeam1Player2] = useState('');
  const [team2Player1, setTeam2Player1] = useState('');
@@ -2357,7 +2358,15 @@ const calculateGironiStandings = (allMatches: Match[]): any[] => {
  .sort((a, b) => b.eloChange - a.eloChange)
  .map((entry, idx) => ({ ...entry, rank: idx + 1 }));
 
- setBeatBoxFinalStandings(individualStandings);
+ // Variazioni ELO reali: quelle registrate dal server (regole complete); il calcolo sopra resta solo come riserva
+ let shownStandings = individualStandings;
+ try {
+     const history = await fetchEventEloHistory(tournament.id);
+     shownStandings = applyServerEloDeltas(individualStandings, serverDeltasForEvent(history, tournament.id));
+ } catch (eloError) {
+     console.warn('Storico ELO del server non disponibile, mostro il calcolo locale', eloError);
+ }
+ setBeatBoxFinalStandings(shownStandings);
  setBeatBoxAllMatches(allMatchesWithNewOnes);
 
  // Mostra success con classifiche

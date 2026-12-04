@@ -1,6 +1,6 @@
-# Istruzioni d'uso (v6.14.0)
+# Istruzioni d'uso (v6.14.1)
 
-Guida pratica, allineata all'interfaccia e al comportamento attuali di Padel ELO Manager (versione `v6.14.0`, `Dic 2026`).
+Guida pratica, allineata all'interfaccia e al comportamento attuali di Padel ELO Manager (versione `v6.14.1`, `Dic 2026`).
 
 ## Indice
 
