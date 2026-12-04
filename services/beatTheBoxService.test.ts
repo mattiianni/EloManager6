@@ -89,3 +89,50 @@ describe('resolveBeatBoxPlayoffType', () => {
         expect(resolveBeatBoxPlayoffType('', 4)).toBe('semifinals');
     });
 });
+
+import { applySemifinalTeamsToFinals, hasDecidedWinner } from './beatTheBoxService.ts';
+
+describe('hasDecidedWinner — i pareggi non chiudono una fase finale', () => {
+    it.each([
+        [{ winner: 'team1' }, true],
+        [{ winner: 'team2' }, true],
+        [{ winner: 'draw' }, false],
+        [{ winner: null }, false],
+        [{}, false],
+    ])('%j → %s', (m, expected) => {
+        expect(hasDecidedWinner(m as any)).toBe(expected);
+    });
+});
+
+describe('applySemifinalTeamsToFinals — finali dalle semifinali SALVATE (anche dopo Bypass)', () => {
+    // Semifinali salvate con squadre DIVERSE da quelle "teoriche" delle classifiche (come dopo un Bypass)
+    const savedSemis = [
+        { team1: ['p1', 'p2'], team2: ['p3', 'p4'], winner: 'team2' },
+        { team1: ['p5', 'p6'], team2: ['p7', 'p8'], winner: 'team1' },
+    ];
+    const generatedFinals = [
+        { phase: 'final_1_2', team1: ['x1', 'x2'], team2: ['x3', 'x4'] },
+        { phase: 'final_3_4', team1: ['x5', 'x6'], team2: ['x7', 'x8'] },
+    ];
+
+    it('1°-2° = vincitori delle semifinali salvate; 3°-4° = sconfitti', () => {
+        const r = applySemifinalTeamsToFinals(generatedFinals, savedSemis);
+        expect(r[0].team1).toEqual(['p3', 'p4']); // vince sf1 (team2)
+        expect(r[0].team2).toEqual(['p5', 'p6']); // vince sf2 (team1)
+        expect(r[1].team1).toEqual(['p1', 'p2']); // perde sf1
+        expect(r[1].team2).toEqual(['p7', 'p8']); // perde sf2
+    });
+
+    it('la consolazione non viene toccata', () => {
+        const withCons = [...generatedFinals, { phase: 'consolation', team1: ['c1', 'c2'], team2: ['c3', 'c4'] }];
+        const r = applySemifinalTeamsToFinals(withCons, savedSemis);
+        expect(r[2]).toEqual(withCons[2]);
+    });
+
+    it('semifinali non ancora decise (pareggio o senza esito): finali invariate', () => {
+        const draw = [savedSemis[0], { ...savedSemis[1], winner: 'draw' }];
+        expect(applySemifinalTeamsToFinals(generatedFinals, draw)).toEqual(generatedFinals);
+        const none = [savedSemis[0], { ...savedSemis[1], winner: null }];
+        expect(applySemifinalTeamsToFinals(generatedFinals, none)).toEqual(generatedFinals);
+    });
+});

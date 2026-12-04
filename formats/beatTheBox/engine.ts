@@ -1,6 +1,6 @@
 import { Match, Tournament, Player, TournamentType } from '../../types';
 import { TournamentEngine, PlayoffGenerationResult, ResumeStateResult } from '../types';
-import { calculateAllBoxStandings, createFinalsMatches as createBeatBoxFinalsMatches, groupMatchesByPlayerSets } from '../../services/beatTheBoxService';
+import { calculateAllBoxStandings, createFinalsMatches as createBeatBoxFinalsMatches, groupMatchesByPlayerSets, resolveBeatBoxPlayoffType } from '../../services/beatTheBoxService';
 
 export const calculateBeatBoxStandings = (
     matches: Match[],
@@ -32,7 +32,7 @@ export const BeatTheBoxEngine: TournamentEngine = {
     calculateStandings: calculateBeatBoxStandings,
     generatePlayoffs: (standings: any[], tournament: Tournament, currentPhase?: string, sfResults?: any): PlayoffGenerationResult => {
         const numBoxes = standings.length;
-        const playoffType = (tournament.playoffType as 'semifinals' | 'finals_only') || 'semifinals';
+        const playoffType = resolveBeatBoxPlayoffType(tournament.playoffType, numBoxes);
         const { semifinals, finals } = createBeatBoxFinalsMatches(numBoxes, standings, tournament.date, sfResults, playoffType);
         const semiMatches: Match[] = (semifinals || []).map((m, i) => ({ ...m, id: `temp-sf-${i}`, tournamentId: tournament.id } as Match));
         const finalMatchesList: Match[] = (finals || []).map((m, i) => ({ ...m, id: `temp-final-${i}`, tournamentId: tournament.id } as Match));

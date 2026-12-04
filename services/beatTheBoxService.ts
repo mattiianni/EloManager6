@@ -572,3 +572,35 @@ export function createIndividualStandings(
 export function getAllPlayersFromBoxes(boxes: Player[][]): Player[] {
     return boxes.flat();
 }
+
+// ==========================================
+// HELPER DI COERENZA (semifinali salvate → finali)
+// ==========================================
+
+/** True solo se la partita ha un vincitore reale: i pareggi non chiudono una fase finale. */
+export function hasDecidedWinner(match: { winner?: string | null }): boolean {
+    return match.winner === 'team1' || match.winner === 'team2';
+}
+
+/**
+ * Riallinea le squadre delle finali 1°-2° e 3°-4° alle squadre REALI delle due semifinali
+ * (vincitori per la 1°-2°, sconfitti per la 3°-4°). Serve quando le semifinali sono state
+ * salvate (anche con Bypass) e le finali vanno ricostruite: non si ricalcolano dalle classifiche.
+ * Le altre fasi (consolazione) restano invariate.
+ */
+export function applySemifinalTeamsToFinals<T extends { phase?: string | null; team1: any; team2: any }>(
+    finals: T[],
+    semifinals: { team1: any; team2: any; winner?: string | null }[]
+): T[] {
+    if (semifinals.length < 2 || !hasDecidedWinner(semifinals[0]) || !hasDecidedWinner(semifinals[1])) {
+        return finals;
+    }
+    const [sf1, sf2] = semifinals;
+    const winnerOf = (m: { team1: any; team2: any; winner?: string | null }) => (m.winner === 'team1' ? m.team1 : m.team2);
+    const loserOf = (m: { team1: any; team2: any; winner?: string | null }) => (m.winner === 'team1' ? m.team2 : m.team1);
+    return finals.map(f => {
+        if (f.phase === 'final_1_2') return { ...f, team1: winnerOf(sf1), team2: winnerOf(sf2) };
+        if (f.phase === 'final_3_4') return { ...f, team1: loserOf(sf1), team2: loserOf(sf2) };
+        return f;
+    });
+}

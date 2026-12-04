@@ -43,7 +43,7 @@ export const generateTorneoPersonalePdfHtml = (
         ) as any as string;
     }
 
-    return printBeatTheBoxBlank(tournament, boxesData, getPlayerById, displayNameOverride) as any as string;
+    return printBeatTheBoxBlank({ ...tournament, name: displayNameOverride || tournament.name } as any, boxesData, getPlayerById, 'semifinals') as any as string;
 };
 
 export const TorneoPersonalePrinter: TournamentPrinter = {

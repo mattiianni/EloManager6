@@ -2619,6 +2619,9 @@ app.delete('/api/tournaments', async (req, res) => {
                              AND workspace_id = ${req.workspaceId}
                        )
                 `;
+                // Letture prima, poi tutte le scritture in UNA transazione: un errore non lascia
+                // ELO ripristinati a metà né storico parziale.
+                const deleteQueries = [];
                 for (const md of allMatchdays) {
                     const mdEloHistory = await sql`
                         SELECT player_id, delta
@@ -2626,22 +2629,20 @@ app.delete('/api/tournaments', async (req, res) => {
                         WHERE event_id = ${md.id} AND type = 'team_tournament_matchday' AND workspace_id = ${req.workspaceId}
                     `;
                     for (const h of mdEloHistory) {
-                        const cur = await sql`SELECT current_elo FROM players WHERE id = ${h.player_id} AND workspace_id = ${req.workspaceId}`;
-                        if (cur.length > 0) {
-                            await sql`
-                                UPDATE players
-                                SET current_elo = ${cur[0].current_elo - h.delta}
-                                WHERE id = ${h.player_id} AND workspace_id = ${req.workspaceId}
-                            `;
-                        }
+                        deleteQueries.push(sql`
+                            UPDATE players
+                            SET current_elo = current_elo - ${h.delta}
+                            WHERE id = ${h.player_id} AND workspace_id = ${req.workspaceId}
+                        `);
                     }
-                    await sql`DELETE FROM elo_history WHERE event_id = ${md.id} AND type = 'team_tournament_matchday' AND workspace_id = ${req.workspaceId}`;
+                    deleteQueries.push(sql`DELETE FROM elo_history WHERE event_id = ${md.id} AND type = 'team_tournament_matchday' AND workspace_id = ${req.workspaceId}`);
                 }
-                await sql`
+                deleteQueries.push(sql`
                     DELETE FROM tournaments
                     WHERE (team_tournament_root_id = ${rootId} OR id = ${currentTournament.id})
                       AND workspace_id = ${req.workspaceId}
-                `;
+                `);
+                await sql.transaction(deleteQueries);
                 return res.json({ message: 'Team tournament deleted successfully' });
             }
 

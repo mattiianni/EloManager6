@@ -17,6 +17,24 @@ Aggiunte dopo i problemi delle release 6.12.4-6.12.10 (stampa iOS rotta, Torneo 
 9. **Regola Mandatory Coerenza Grafica e di Stile delle Stampe**:
    - Ogni nuova implementazione o aggiornamento delle stampe deve avere tassativamente le caratteristiche di quelle già esistenti. Tutte le stampe dell'applicazione devono essere perfettamente coerenti tra di loro, senza inventare nuovi stili o varianti non autorizzate. Il riferimento assoluto di stile per layout, intestazioni, tabelle, colori, bordi, font e footer è la stampa **"Beat the Box"**.
 
+## Non ancora rilasciato
+### Corretto
+- Beat the Box, ripresa a semifinali giocate: le finali ora nascono dalle semifinali SALVATE (anche dopo un
+  Bypass), non dalle classifiche dei box. Le semifinali si riconoscono dalla fase salvata e non dalla posizione.
+- Beat the Box, partite salvate al completamento: semifinali e finali ora inviano la loro fase (prima finivano
+  come "ordinary", venivano escluse dalla stampa e accettavano pareggi). L'id delle partite salvate viene letto
+  dalla risposta del server (`matchId`). Il completamento invia la flag di Bypass come le altre fasi.
+- Beat the Box, pareggi: in semifinale e in finale il flusso non accetta più un pareggio come vincitore
+  (prima sceglieva in silenzio la seconda squadra e il salvataggio falliva a fine torneo).
+- Beat the Box, tornei a 3 box senza tipo di fase salvato: la fase finale generata a runtime è coerente
+  con l'app (semifinali).
+- Stampa del foglio in bianco: il nome visualizzato veniva passato come tipo di fase, quindi il foglio
+  con semifinali risultava sempre spento. Ora il nome va nel titolo e il tipo di fase nel suo parametro.
+  Torneo Personale a 2 box: il foglio in bianco resta a semifinali come prima.
+- Eliminazione di un Torneo a Squadre (con storico ELO): ripristino ELO e cancellazione in un'unica
+  transazione. Prima un errore a metà lasciava dati parziali.
+- Salvataggio delle giornate: un errore del server ora viene mostrato come errore e non come successo.
+
 ## 6.13.8 — 2026-11-28
 ### Corretto
 - **Form (Ultimi Match) in Statistiche**: ripristinati i pallini colorati per le ultime partite giocate (verde smeraldo per le vittorie, rosso per le sconfitte) al posto della notazione testuale "V P V". Layout aggiornato con tabulatore allineato a destra (`justify-between`), con il nome del giocatore a sinistra e i pallini ancorati sul margine destro della card. Allineata con la stessa impostazione anche la stampa PDF delle statistiche.

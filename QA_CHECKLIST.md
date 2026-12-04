@@ -80,6 +80,16 @@ Regola: ogni formato mostra la sua etichetta standard (Americano, Beat the Box, 
 2. "Stampa Riepilogo": intestazione e titolo del documento col nome del torneo madre.
 3. Torneo singolo (senza serie): il titolo è il nome del torneo.
 
+## Difetti corretti dopo l'analisi (da provare dall'utente)
+- Beat the Box 8 persone, semifinali giocate e chiusura, poi ripresa da Risultati: le finali devono avere
+  le squadre dei vincitori/sconfitti reali delle semifinali. Ripetere dopo un Bypass di una semifinale.
+- Beat the Box: dopo il completamento, le partite di semifinale e finale compaiono in stampa completa
+  (non nel foglio "ordinary"), e un pareggio in semifinale o in finale viene rifiutato con avviso.
+- Foglio in bianco da Risultati: torneo a 2 box senza tipo salvato → solo finali; con semifinali → semifinali;
+  Torneo Personale a 2 box → semifinali.
+- Eliminazione di un Torneo a Squadre: ELO ripristinati e torneo rimosso insieme (nessun dato a metà).
+- Salvataggio delle giornate con errore del server: deve comparire un avviso, non "salvato".
+
 ## Stampa su iPhone e iPad (sistema 6.13.5) — da provare dall'utente, app installata e Safari
 Per ognuna: Giocatori → Stampa → Tutti / Scegli / Singolo Torneo; Home → Stampa giocatori; Tornei → Stampa di un torneo e "Stampa Tabellone Vuoto"; Classifiche → Stampa; grafico ELO; Statistiche → Stampa Riepilogo; Torneo a Squadre → Stampa.
 1. **iPhone e iPad in modalità PWA Standalone (schermata Home)**:

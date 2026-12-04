@@ -23,6 +23,8 @@ import {
  calculateAllBoxStandings,
  createFinalsMatches as createBeatBoxFinalsMatches,
  resolveBeatBoxPlayoffType,
+ applySemifinalTeamsToFinals,
+ hasDecidedWinner,
  calculateNumBoxes,
  groupMatchesByPlayerSets,
 } from '../services/beatTheBoxService.ts';
@@ -995,9 +997,16 @@ const calculateGironiStandings = (allMatches: Match[]): any[] => {
  if (allFinalsCompleted && (tournament.status as string) === 'completed') {
  setEditingTournament(tournament);
  } else if (hasSemifinalsResume && existingFinalsMatches.length >= 2) {
- const semiMatches = existingFinalsMatches.slice(0, 2);
- const finalMatchesInDb = existingFinalsMatches.slice(2);
- const allSemisCompleted = semiMatches.every(m => m.winner && m.sets.length > 0);
+ // Le righe in DB con fase: semifinali e finali si riconoscono da `phase`, non dalla posizione.
+ // Righe senza fase (dati storici): convenzione precedente, prime 2 = semifinali.
+ const hasPhases = existingFinalsMatches.some(m => m.phase && m.phase !== 'ordinary');
+ const semiMatches = hasPhases
+     ? existingFinalsMatches.filter(m => m.phase === 'semifinal')
+     : existingFinalsMatches.slice(0, 2);
+ const finalMatchesInDb = hasPhases
+     ? existingFinalsMatches.filter(m => m.phase !== 'semifinal')
+     : existingFinalsMatches.slice(2);
+ const allSemisCompleted = semiMatches.length === 2 && semiMatches.every(m => hasDecidedWinner(m) && m.sets.length > 0);
 
  setBeatBoxSemifinalMatches(semiMatches);
 
@@ -1016,7 +1025,9 @@ const calculateGironiStandings = (allMatches: Match[]): any[] => {
  sfResults,
  resolveBeatBoxPlayoffType(tournament.playoffType, numBoxes)
  );
- setBeatBoxFinalMatches(finals.map((m, i) => ({
+ // Le squadre delle finali vengono dalle semifinali SALVATE (anche dopo Bypass), non dalle classifiche
+ const finalsFromSavedSemis = applySemifinalTeamsToFinals(finals, semiMatches);
+ setBeatBoxFinalMatches(finalsFromSavedSemis.map((m, i) => ({
  ...m,
  id: `temp-final-${i}`,
  tournamentId: tournament.id
@@ -2254,20 +2265,26 @@ const calculateGironiStandings = (allMatches: Match[]): any[] => {
  sets: match.sets,
  winner: match.winner,
  tournamentId: tournament.id,
+ // Fase obbligatoria: senza di essa semifinali e finali finirebbero come 'ordinary'
+ phase: match.phase,
  }),
  });
  if (!matchResponse.ok) {
  throw new Error('Failed to save match');
  }
  const savedMatch = await matchResponse.json();
- match.id = savedMatch.id;
+ // Il server risponde { matchId }: senza questo l'id resta undefined
+ match.id = savedMatch.matchId || savedMatch.id;
  }
 
- // Completa il torneo
+ // Completa il torneo (con la stessa flag di Bypass usata nelle altre fasi)
  const completeResponse = await fetch('/api/tournaments/complete', {
  method: 'PUT',
  headers: authHeaders(),
- body: JSON.stringify({ tournamentId: tournament.id }),
+ body: JSON.stringify({
+ tournamentId: tournament.id,
+ playoffs_customized: Boolean(tournament.playoffsCustomized || isCustomizedPlayoffs),
+ }),
  });
 
  if (!completeResponse.ok) {
@@ -2437,12 +2454,13 @@ const calculateGironiStandings = (allMatches: Match[]): any[] => {
                         roundNumber: match.roundNumber,
                     }),
                 });
-                if (res.ok) {
-                    const savedMatch = await res.json();
-                    const index = newMatchesList.findIndex(m => m.id === match.id);
-                    if (index !== -1) {
-                        newMatchesList[index] = { ...newMatchesList[index], id: savedMatch.matchId || savedMatch.id };
-                    }
+                if (!res.ok) {
+                    throw new Error(`Salvataggio partita fallito (HTTP ${res.status})`);
+                }
+                const savedMatch = await res.json();
+                const index = newMatchesList.findIndex(m => m.id === match.id);
+                if (index !== -1) {
+                    newMatchesList[index] = { ...newMatchesList[index], id: savedMatch.matchId || savedMatch.id };
                 }
             }
             setMatchesList(newMatchesList);

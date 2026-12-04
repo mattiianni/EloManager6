@@ -4,7 +4,7 @@ import { usePadelStore } from '../hooks/usePadelStore.tsx';
 import { calculateTournamentStandings, calculateFinalStandingsForRoundRobinFinali } from '../services/tournamentService.ts';
 import { calculateTeamTournamentStandings } from '../services/teamTournamentService.ts';
 import { printTournamentReport, printBeatTheBoxComplete, printBeatTheBoxBlank, printCustomTournamentBlank, printCustomTournamentComplete, printTorneoLiberoComplete, printGironiTournament, printTpraTournamentReport, printTeamTournamentRoundRobinSchedule, printTeamTournamentMatchdayCalendar, printTeamTournamentReport, printTeamTournamentMatchdayReport, printTournamentStatistics, isIOS } from '../services/printService.ts';
-import { calculateAllBoxStandings, createFinalsMatches, groupMatchesByPlayerSets } from '../services/beatTheBoxService.ts';
+import { calculateAllBoxStandings, createFinalsMatches, groupMatchesByPlayerSets, resolveBeatBoxPlayoffType } from '../services/beatTheBoxService.ts';
 import { Tournament, TournamentType, Match, Player, TournamentStandingEntry, TeamTournamentFixture, TeamTournamentTeam, TeamTournamentMatchday } from '../types.ts';
 import Card from '../components/ui/Card.tsx';
 import Button from '../components/ui/Button.tsx';
@@ -126,8 +126,8 @@ const processBeatTheBoxData = (matches: Match[], getPlayerById: (id: string) => 
     let remainingMatches = [...dedupedPhaseMatches];
 
     if (tournament && tournament.status === 'scheduled' && remainingMatches.length === 0) {
-        const playoffType = (tournament.playoffType as any) || 'finals_only';
-        if (playoffType !== 'no_finals') {
+        const playoffType = resolveBeatBoxPlayoffType(tournament.playoffType, numBoxes);
+        if ((playoffType as string) !== 'no_finals') {
             const generated = createFinalsMatches(numBoxes, boxStandings, tournament.date, undefined, playoffType);
             const generatedSemis = generated.semifinals || [];
             const generatedFinals = generated.finals || [];

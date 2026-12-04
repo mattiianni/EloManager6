@@ -46,7 +46,8 @@ export const generateBeatBoxPdfHtml = (
         ) as any as string;
     }
 
-    return printBeatTheBoxBlank(tournament, boxesData, getPlayerById, displayNameOverride) as any as string;
+    // Il 4° argomento è il TIPO di fase finale; il nome da mostrare va nel campo name
+    return printBeatTheBoxBlank({ ...tournament, name: displayNameOverride || tournament.name } as any, boxesData, getPlayerById, (tournament as any).playoffType) as any as string;
 };
 
 export const BeatTheBoxPrinter: TournamentPrinter = {
