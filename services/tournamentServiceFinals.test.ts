@@ -37,4 +37,23 @@ describe('calculateFinalStandingsForRoundRobinFinali', () => {
         const result = calculateFinalStandingsForRoundRobinFinali(played, rr.length, getPlayerById);
         expect(result[0].team.map(p => p.id).sort().join('-')).toBe('a-b');
     });
+
+    it('con semifinali + finali il podio segue le finali (prima restava la classifica a punti)', () => {
+        const rrFull = [
+            match('rr1', ['a', 'b'], ['c', 'd'], 'team1', [6, 0]),
+            match('rr2', ['a', 'b'], ['e', 'f'], 'team1', [6, 0]),
+            match('rr3', ['a', 'b'], ['g', 'h'], 'team1', [6, 0]),
+            match('rr4', ['c', 'd'], ['e', 'f'], 'team1', [6, 4]),
+            match('rr5', ['e', 'f'], ['g', 'h'], 'team1', [6, 4]),
+            match('rr6', ['g', 'h'], ['c', 'd'], 'team1', [6, 4]),
+        ];
+        const playoff = [
+            { ...match('s1', ['a', 'b'], ['g', 'h'], 'team2', [2, 6]), phase: 'semifinal' },
+            { ...match('s2', ['c', 'd'], ['e', 'f'], 'team1', [6, 3]), phase: 'semifinal' },
+            { ...match('f34', ['a', 'b'], ['e', 'f'], 'team2', [1, 6]), phase: 'final_3_4' },
+            { ...match('f12', ['g', 'h'], ['c', 'd'], 'team1', [6, 3]), phase: 'final_1_2' },
+        ] as Match[];
+        const result = calculateFinalStandingsForRoundRobinFinali([...rrFull, ...playoff], rrFull.length, getPlayerById);
+        expect(result.map(e => e.team.map(p => p.id).sort().join('-'))).toEqual(['g-h', 'c-d', 'e-f', 'a-b']);
+    });
 });

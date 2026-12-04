@@ -2,7 +2,8 @@
 import React, { useState, useMemo } from 'react';
 import { Player, TournamentType, Match, SetScore, Tournament, TournamentStandingEntry } from '../types.ts';
 import { usePadelStore } from '../hooks/usePadelStore.tsx';
-import { calculateTournamentStandings, calculateFinalStandingsForRoundRobinFinali } from '../services/tournamentService.ts';
+import { calculateTournamentStandings, calculateFinalStandingsForRoundRobinFinali, applyPlayoffPlacements } from '../services/tournamentService.ts';
+import { generateBalancedAmericanoSchedule } from '../utils/americanoSchedule.ts';
 import { printTournamentReport, printBlankScoreSheet, printGironiTournament, printBeatTheBoxComplete, printBeatTheBoxBlank, printTorneoLiberoBlank, printTorneoLiberoComplete } from '../services/printService.ts';
 import { isValidPairsCount as isBeatTheBoxValid, calculateAllBoxStandings } from '../services/beatTheBoxService.ts';
 import Card from './ui/Card.tsx';
@@ -240,115 +241,22 @@ const generateFinalsMatches = (
  return matches;
 };
 
-// Generate Americano matches using Circle Method (1-factorization)
-// CORRECT algorithm: each player partners with ALL others exactly once
-// Opponents also rotate to maximize variety
+// Americano: calendario equilibrato (riposi equi, compagni sempre nuovi finché possibile, avversari distribuiti).
+// Il calcolo è in utils/americanoSchedule.ts; qui si deduplicano i giocatori come prima (modalità singoli: coppie [p, p]).
 const generateAmericanoMatches = (
   pairs: [Player, Player][],
   fields: number,
   rounds: number
 ): Omit<Match, 'id' | 'date' | 'winner' | 'sets'>[] => {
-  const matches: Omit<Match, 'id' | 'date' | 'winner' | 'sets'>[] = [];
-  // Deduplicate players by ID in case input comes from singles mode ([p, p] pairs)
-  const playersMap = new Map<string, Player>();
+  const playerIds: string[] = [];
   pairs.flat().forEach(p => {
-    if (p && p.id && !playersMap.has(p.id)) {
-      playersMap.set(p.id, p);
-    }
+    if (p && p.id && !playerIds.includes(p.id)) playerIds.push(p.id);
   });
-  const players = Array.from(playersMap.values());
-  const n = players.length;
-
-  if (n < 4) {
-    throw new Error('Americano requires at least 4 players');
-  }
-
-  // Maximum active players per round given available fields
-  const maxActivePlayers = Math.min(n, fields * 4);
-  const playersPerRound = Math.floor(maxActivePlayers / 4) * 4;
-  const benchedPerRound = n - playersPerRound;
-
-  // Track total benched count and played count for fair distribution
-  const benchedCounts = new Map<string, number>();
-  const partnerHistory = new Map<string, Set<string>>();
-
-  players.forEach(p => {
-    benchedCounts.set(p.id, 0);
-    partnerHistory.set(p.id, new Set());
-  });
-
-  let currentArrangement = [...players];
-
-  const rotate = (arr: Player[]): Player[] => {
-    if (arr.length <= 1) return arr;
-    const fixed = arr[0];
-    const rest = arr.slice(1);
-    const last = rest.pop() as Player;
-    return [fixed, last, ...rest];
-  };
-
-  for (let r = 0; r < rounds; r++) {
-    let activePlayers: Player[] = [];
-
-    if (benchedPerRound > 0) {
-      // Sort players by benched count ascending (players with least rests get benched first)
-      const sortedByBenched = [...currentArrangement].sort((a, b) => {
-        const bA = benchedCounts.get(a.id) || 0;
-        const bB = benchedCounts.get(b.id) || 0;
-        return bA - bB;
-      });
-
-      const benchedThisRound = sortedByBenched.slice(0, benchedPerRound);
-      benchedThisRound.forEach(p => {
-        benchedCounts.set(p.id, (benchedCounts.get(p.id) || 0) + 1);
-      });
-
-      const benchedIds = new Set(benchedThisRound.map(p => p.id));
-      activePlayers = currentArrangement.filter(p => !benchedIds.has(p.id));
-    } else {
-      activePlayers = [...currentArrangement];
-    }
-
-    // Pair active players for this round
-    const numActive = activePlayers.length;
-    const roundPairs: [Player, Player][] = [];
-    for (let i = 0; i < numActive / 2; i++) {
-      const p1 = activePlayers[i];
-      const p2 = activePlayers[numActive - 1 - i];
-      roundPairs.push([p1, p2]);
-
-      partnerHistory.get(p1.id)?.add(p2.id);
-      partnerHistory.get(p2.id)?.add(p1.id);
-    }
-
-    // Match pairs together
-    let pairsForMatching = [...roundPairs];
-    if (r % 2 === 1 && pairsForMatching.length > 2) {
-      pairsForMatching = [
-        roundPairs[0],
-        ...roundPairs.slice(2),
-        roundPairs[1]
-      ];
-    }
-
-    const matchesCount = Math.floor(pairsForMatching.length / 2);
-    for (let i = 0; i < matchesCount; i++) {
-      const pair1 = pairsForMatching[i * 2];
-      const pair2 = pairsForMatching[i * 2 + 1];
-
-      if (pair1 && pair2) {
-        matches.push({
-          team1: [pair1[0].id, pair1[1].id],
-          team2: [pair2[0].id, pair2[1].id],
-          roundNumber: r + 1
-        });
-      }
-    }
-
-    currentArrangement = rotate(currentArrangement);
-  }
-
-  return matches;
+  return generateBalancedAmericanoSchedule(playerIds, fields, rounds).map(m => ({
+    team1: m.team1,
+    team2: m.team2,
+    roundNumber: m.roundNumber
+  }));
 };
 
 const TournamentFlow: React.FC<TournamentFlowProps> = ({ pairs, onFinish, preselectedTournamentName, clearPreselectedTournament, forceExistingTournament = false, initialFormat, customFlowConfig }) => {
@@ -977,7 +885,8 @@ const TournamentFlow: React.FC<TournamentFlowProps> = ({ pairs, onFinish, presel
  } as Tournament;
  setCreatedTournament(tempCreatedTournament);
  setCompletedMatches(completedGironiMatches);
- setFinalStandings(calculateTournamentStandings(completedGironiMatches, getPlayerById));
+ // Podio dalle finali (1°-2° e 3°-4°), poi il resto per punti
+ setFinalStandings(applyPlayoffPlacements(calculateTournamentStandings(completedGironiMatches, getPlayerById), completedGironiMatches));
 
  setStep('results');
  setIsSuccessModalOpen(true);
@@ -1291,6 +1200,12 @@ const TournamentFlow: React.FC<TournamentFlowProps> = ({ pairs, onFinish, presel
  // Check if tournament was already saved
  if (isTournamentSaved) {
  showHIGAlert('Il torneo è già stato salvato! I risultati non possono essere inseriti di nuovo.');
+ return;
+ }
+
+ // Semifinali (Round Robin con "Semifinali + Finali"): non si salva nulla, si generano le finali
+ if (roundRobinPlayoffType === 'semifinals' && roundRobinSemifinalMatches.length === 0 && finalsMatches.every(match => match.phase === 'semifinal')) {
+ handleFinishFinals();
  return;
  }
 
@@ -3772,6 +3687,8 @@ const TournamentFlow: React.FC<TournamentFlowProps> = ({ pairs, onFinish, presel
 
  if (step === 'finals') {
   const activeRoundRobinFinals = isBypassingRoundRobinFinals ? draftRoundRobinFinals : finalsMatches;
+  // Con "Semifinali + Finali" la prima schermata contiene le semifinali: etichette e pulsante lo dicono
+  const isRoundRobinSemifinalStage = activeRoundRobinFinals.length > 0 && activeRoundRobinFinals.every(m => m.phase === 'semifinal');
   const activeFinalsAsMatches = activeRoundRobinFinals.map((m, i) => ({
    ...m,
    id: `temp-final-${i}`,
@@ -3857,8 +3774,8 @@ const TournamentFlow: React.FC<TournamentFlowProps> = ({ pairs, onFinish, presel
   {/* Finals matches */}
   <div className="space-y-6 px-4">
   <PlayoffBypassHeader
-   title="Partite Finali"
-   subtitle="Inserisci i risultati delle finali per determinare la classifica finale."
+   title={isRoundRobinSemifinalStage ? 'Semifinali' : 'Partite Finali'}
+   subtitle={isRoundRobinSemifinalStage ? 'Inserisci i risultati delle semifinali: le vincenti giocano la finale 1°-2° posto, le perdenti la finale 3°-4°.' : 'Inserisci i risultati delle finali per determinare la classifica finale.'}
    isEditing={isBypassingRoundRobinFinals}
    onStartBypass={handleStartBypass}
    onConfirmNewPairs={handleConfirmNewPairs}
@@ -3870,7 +3787,7 @@ const TournamentFlow: React.FC<TournamentFlowProps> = ({ pairs, onFinish, presel
    return (
     <PlayoffMatchCard
      key={index}
-     title={isFinalePrimoSecondo ? "Finale 1°-2° Posto" : "Finale 3°-4° Posto"}
+     title={isRoundRobinSemifinalStage ? `Semifinale ${index + 1}` : (isFinalePrimoSecondo ? "Finale 1°-2° Posto" : "Finale 3°-4° Posto")}
      matchIndex={index}
      team1={match.team1}
      team2={match.team2}
@@ -3913,7 +3830,7 @@ const TournamentFlow: React.FC<TournamentFlowProps> = ({ pairs, onFinish, presel
   className="flex-1"
   disabled={isSubmitting || isTournamentSaved}
   >
-  {isSubmitting ? 'Finalizzando...' : isTournamentSaved ? 'Torneo Salvato' : 'Finalizza Torneo'}
+  {isSubmitting ? 'Finalizzando...' : isTournamentSaved ? 'Torneo Salvato' : (isRoundRobinSemifinalStage ? 'Procedi alle Finali' : 'Finalizza Torneo')}
   </Button>
   </div>
   )}

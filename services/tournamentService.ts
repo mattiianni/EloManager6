@@ -100,9 +100,9 @@ export function calculateFinalStandingsForRoundRobinFinali(
     
     const isDecided = (m: Match) => m.winner === 'team1' || m.winner === 'team2';
     if (finalsMatches.length !== 2 || !finalsMatches.every(isDecided)) {
-        // Finali assenti o non ancora giocate: nessun podio inventato, si usa la classifica normale
-        // Fallback to normal calculation if finals are not present
-        return calculateTournamentStandings(allMatches, getPlayerById);
+        // Finali assenti o non ancora giocate: nessun podio inventato, si usa la classifica normale.
+        // Con "Semifinali + Finali" (4 partite: 2 semifinali, finale 3°-4° e 1°-2°) il podio viene dalle fasi.
+        return applyPlayoffPlacements(calculateTournamentStandings(allMatches, getPlayerById), allMatches);
     }
     
     const finale1_2 = finalsMatches[0]; // Finale 1°-2°
@@ -192,4 +192,32 @@ export function calculateFinalStandingsForRoundRobinFinali(
     });
     
     return standings;
+}
+
+
+/**
+ * Classifica finale con il podio deciso dalle finali: vincente e perdente della finale 1°-2°, poi vincente e
+ * perdente della finale 3°-4°; le altre squadre seguono nell'ordine della classifica per punti.
+ * Se le finali non sono presenti o non sono decise, la classifica resta invariata.
+ */
+export function applyPlayoffPlacements(standings: TournamentStandingEntry[], matches: Match[]): TournamentStandingEntry[] {
+    const decided = (m?: Match) => !!m && (m.winner === 'team1' || m.winner === 'team2');
+    const final12 = matches.find(m => m.phase === 'final_1_2');
+    const final34 = matches.find(m => m.phase === 'final_3_4');
+    if (!decided(final12)) return standings;
+    const key = (ids: string[]) => [...ids].sort().join('|');
+    const order: string[] = [];
+    const push = (m: Match) => {
+        const win = m.winner === 'team1' ? m.team1 : m.team2;
+        const lose = m.winner === 'team1' ? m.team2 : m.team1;
+        order.push(key(win), key(lose));
+    };
+    push(final12 as Match);
+    if (decided(final34)) push(final34 as Match);
+    const entryKey = (e: TournamentStandingEntry) => key(e.team.map(p => p.id));
+    const podium = order
+        .map(k => standings.find(e => entryKey(e) === k))
+        .filter((e): e is TournamentStandingEntry => !!e);
+    const rest = standings.filter(e => !order.includes(entryKey(e)));
+    return [...podium, ...rest];
 }

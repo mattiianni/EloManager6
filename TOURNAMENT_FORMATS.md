@@ -40,7 +40,12 @@ Nota: `Torneo a Squadre` e' un flusso separato (implementato principalmente in `
 ## 4. Americano
 
 - requisiti: 4+ coppie
-- partner e avversari ruotano
+- partner e avversari ruotano: calendario equilibrato (`utils/americanoSchedule.ts`, dal 04/12/2026 su richiesta esplicita)
+  - riposi equi (differenza massima 1)
+  - compagni sempre nuovi finché possibile; con tutti in campo "ognuno con tutti, una volta" (metodo del cerchio)
+  - incontri con le stesse persone distribuiti il più possibile
+  - deterministico: stessi giocatori, campi e turni → stesso calendario
+  - l'ELO non è usato per formare le coppie
 - configurazioni UI:
   - numero campi
   - numero round

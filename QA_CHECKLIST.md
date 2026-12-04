@@ -8,6 +8,12 @@ Eseguire ogni formato in stato `scheduled` e `completed`:
 
 - TorneOtto 30': 4 coppie, 3 turni, 2 campi.
 - Americano: 4, 5 e 6 coppie; 1, 2 e 3 campi; almeno un turno con riposo.
+- Americano, calendario equilibrato (dal 04/12/2026): con 10 giocatori / 2 campi / 9 turni nessun compagno ripetuto,
+  ogni giocatore ha affrontato tutti, nessuno gioca più di una partita di differenza; il foglio in bianco coincide con
+  il calendario a schermo; le giornate salvate prima della modifica si riaprono con le loro partite.
+- Round Robin + Finali con "Semifinali + Finali": schermata "Semifinali" con "Semifinale 1 / 2" e "Procedi alle Finali"
+  (nessuna conferma di finalizzazione); classifica finale e report con il podio deciso da finale e finale 3°-4°.
+- Gironi + Fase Finale: classifica finale con il podio deciso da finale e finalina, poi le altre coppie per punti.
 - Round Robin + Finali: numero pari e dispari di coppie; solo girone, finale, semifinali; andata/ritorno.
 - Gironi + Fase Finale: 2 e 3 gironi; con e senza teste di serie.
 - Beat the Box: 4, 6 e 8 coppie.

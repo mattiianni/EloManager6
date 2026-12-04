@@ -17,6 +17,27 @@ Aggiunte dopo i problemi delle release 6.12.4-6.12.10 (stampa iOS rotta, Torneo 
 9. **Regola Mandatory Coerenza Grafica e di Stile delle Stampe**:
    - Ogni nuova implementazione o aggiornamento delle stampe deve avere tassativamente le caratteristiche di quelle già esistenti. Tutte le stampe dell'applicazione devono essere perfettamente coerenti tra di loro, senza inventare nuovi stili o varianti non autorizzate. Il riferimento assoluto di stile per layout, intestazioni, tabelle, colori, bordi, font e footer è la stampa **"Beat the Box"**.
 
+## Non ancora rilasciato
+### Modificato
+- **Americano, calendario più equilibrato** (solo giornate nuove: quelle già salvate restano come sono).
+  Formato **FROZEN** modificato su richiesta esplicita di Mattia Ianniello (04/12/2026): "compagni e avversari",
+  senza equilibrio ELO. Prima, con giocatori a riposo i compagni si ripetevano (10 giocatori / 2 campi / 9 turni:
+  7 coppie ripetute; 12 / 2 / 11: 14) e gli avversari non erano distribuiti (12 / 3 / 11: stessa persona affrontata
+  fino a 8 volte, 16 coppie mai affrontate). Ora: riposi equi come prima (differenza massima 1); compagni sempre nuovi
+  finché possibile (0 ripetizioni in tutti i casi provati, e "ognuno con tutti, una volta" resta garantito quando tutti
+  giocano ogni turno); incontri con le stesse persone distribuiti (12 / 3 / 11: massimo 3, 3 coppie mai affrontate;
+  10 / 2 / 9: massimo 3, nessuna). Il calendario è deterministico (stessi giocatori, campi e turni → stesso calendario,
+  anche per il foglio in bianco). Calcolo in `utils/americanoSchedule.ts`, con il confronto con il vecchio algoritmo nei
+  test. Non toccati: Americano del Torneo Personale (generatore separato), stampa, salvataggio, ripresa, ELO.
+### Corretto (campagna di controlli dei formati, 04/12/2026)
+- Round Robin + Finali con "Semifinali + Finali": la schermata delle semifinali era intitolata "Partite Finali", con le
+  partite chiamate "Finale 1°-2° / 3°-4° Posto", pulsante "Finalizza Torneo" e la conferma di finalizzazione (che non
+  salvava nulla). Ora: "Semifinali", "Semifinale 1 / 2", pulsante "Procedi alle Finali" senza conferma.
+- Round Robin + Finali con "Semifinali + Finali" (difetto preesistente): la classifica finale (schermata di fine torneo
+  e report stampato) ignorava le finali e restava quella a punti. Ora il podio segue finale e finale 3°-4°.
+- Gironi + Fase Finale (difetto preesistente): la classifica finale di fine torneo ignorava finale e finalina. Ora il
+  podio segue le finali, poi le altre coppie per punti.
+
 ## 6.14.1 — 2026-12-04
 ### Corretto
 - Beat the Box, riepilogo di fine giornata (da Risultati / sessione breve e dal flusso di creazione): la "Classifica
