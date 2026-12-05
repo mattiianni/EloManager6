@@ -17,6 +17,38 @@ Aggiunte dopo i problemi delle release 6.12.4-6.12.10 (stampa iOS rotta, Torneo 
 9. **Regola Mandatory Coerenza Grafica e di Stile delle Stampe**:
    - Ogni nuova implementazione o aggiornamento delle stampe deve avere tassativamente le caratteristiche di quelle già esistenti. Tutte le stampe dell'applicazione devono essere perfettamente coerenti tra di loro, senza inventare nuovi stili o varianti non autorizzate. Il riferimento assoluto di stile per layout, intestazioni, tabelle, colori, bordi, font e footer è la stampa **"Beat the Box"**.
 
+## Non ancora rilasciato
+### Aggiunto
+- **Torneo Personale: Girone Italiano, TorneOtto, Ritorno e Quarti di Finale ora si giocano davvero.** Prima il
+  costruttore li accettava e le guide li elencavano, ma il torneo li ignorava e giocava sempre Box → Semifinali →
+  Finali (es. 4 coppie su 2 campi con "Girone": 2 box da 2 coppie). Ora, su richiesta esplicita di Mattia Ianniello
+  (05/12/2026):
+  - **Girone Italiano** (coppie fisse): un unico girone, tutti contro tutti, a turni da al massimo tante partite quanti
+    i campi; classifica "Classifica Girone Italiano".
+  - **TorneOtto** (4 coppie): stesso girone, 3 partite per coppia.
+  - **Ritorno** (dopo Girone o TorneOtto): partite raddoppiate a squadre invertite, dopo tutta l'andata; le card
+    indicano "Andata" / "Ritorno".
+  - **Quarti di Finale**: i migliori 8 (coppie) o 16 (singoli; squadre dal k° + (17−k)° classificato) in tabellone
+    1-8, 4-5, 2-7, 3-6; con 2 box a coppie incroci A1-B4, B2-A3, B1-A4, A2-B3. Le vincenti di Quarti 1-2 e 3-4 si
+    incontrano in semifinale. Pareggio non ammesso. "Bypass / Modifica" come nelle altre fasi finali.
+  - Costruttore: una sola fase iniziale e in testa, nessuna fase ripetuta, Ritorno subito dopo Girone/TorneOtto, Quarti
+    solo con le Semifinali (prima erano accettate sequenze che il torneo non poteva giocare).
+  - Logica in `utils/customTournamentFlowLogic.ts`, test in `utils/customTournamentPhases.test.ts`.
+### Corretto
+- **Stampa da Tornei di un Torneo Personale a coppie fisse** (anche i Box a coppie già esistenti): le partite del
+  girone/box venivano stampate come tante "Finalina 3°/4°" e le semifinali in ordine sbagliato, perché la stampa
+  raggruppava le partite come nel Beat the Box (box da 4 giocatori). Ora girone/box, classifica, quarti, semifinali e
+  finali sono ricostruiti dalla fase salvata, in ordine di tabellone. Singoli: i Quarti non finiscono più tra le
+  finali e sono in ordine di tabellone. Stampa completa con la sezione "Quarti di Finale" (stile della sezione
+  Semifinali); foglio in bianco del Girone con una riga per coppia e titolo "Classifica Girone".
+  Box a coppie stampati nell'ordine salvato (Box 1 resta Box 1); quarti in corso (senza semifinali) in ordine di
+  tabellone anche per i singoli e per gli incroci dei 2 box; singoli con Quarti: nessuna semifinale "inventata" in
+  stampa dopo un salvataggio a metà, e i box ricostruiti solo dalle partite della fase iniziale.
+- **Torneo Personale: fasi vecchie salvate dopo un ritorno indietro.** Cambiando un risultato di una fase dopo essere
+  tornati indietro, "Salva Torneo in corso" salvava ancora quarti/semifinali/finali generati prima (con le vecchie
+  squadre). Ora un risultato cambiato annulla le fasi successive, che si rigenerano con "Procedi"; tornare indietro
+  solo per guardare non cancella nulla.
+
 ## 6.14.2 — 2026-12-05
 ### Modificato
 - **Americano, calendario più equilibrato** (solo giornate nuove: quelle già salvate restano come sono).

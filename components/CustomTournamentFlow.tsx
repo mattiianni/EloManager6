@@ -25,6 +25,12 @@ import {
   generateFinalsMatchesFromBoxes,
   generateFinalsMatchesFromSemifinals,
   computeIndividualStandings,
+  resolveCustomFirstPhase,
+  generateGironeForCustomFlow,
+  generateQuarterfinalsMatches,
+  generateSemifinalsFromQuarterfinals,
+  qualifyingPerGroup,
+  seedQualifiers,
 } from '../utils/customTournamentFlowLogic.ts';
 
 export type { CustomBoxData, BoxStandingItem };
@@ -40,7 +46,7 @@ interface CustomTournamentFlowProps {
   giornataName?: string;
 }
 
-type CustomTournamentStep = 'boxes' | 'semifinals' | 'finals' | 'results';
+type CustomTournamentStep = 'boxes' | 'quarters' | 'semifinals' | 'finals' | 'results';
 
 export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
   pairs,
@@ -56,8 +62,12 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
 
   const isSingles = (config?.playerMode || 'singles') === 'singles';
   const phases = config?.phases || ['box', 'semifinali', 'finali'];
-  const firstPhase = phases[0] || (isSingles ? 'box' : 'box');
+  const firstPhase = resolveCustomFirstPhase(phases);
   const isAmericanoMode = isSingles && firstPhase === 'americano';
+  // Girone Italiano / TorneOtto (solo coppie fisse): un unico girone, con Ritorno se configurato
+  const isGroupMode = !isSingles && (firstPhase === 'girone' || firstPhase === 'torneotto');
+  const hasReturnLeg = isGroupMode && phases.includes('ritorno');
+  const groupLabel = firstPhase === 'torneotto' ? 'TorneOtto' : 'Girone Italiano';
   const hasSemifinals = phases.includes('semifinali') || phases.includes('semifinals');
   const hasFinals = phases.includes('finali') || phases.includes('finals');
   const hasQuarters = phases.includes('quarti') || phases.includes('quarters');
@@ -72,6 +82,7 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
 
   const [step, setStep] = useState<CustomTournamentStep>('boxes');
   const [boxesData, setBoxesData] = useState<CustomBoxData[]>([]);
+  const [quarterfinalMatches, setQuarterfinalMatches] = useState<Match[]>([]);
   const [semifinalMatches, setSemifinalMatches] = useState<Match[]>([]);
   const [finalMatches, setFinalMatches] = useState<Match[]>([]);
   const [showQualifiersModal, setShowQualifiersModal] = useState(false);
@@ -80,6 +91,8 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
   const [tournamentStartingElos, setTournamentStartingElos] = useState<Map<string, number>>(new Map());
   const [isBypassingSemifinals, setIsBypassingSemifinals] = useState(false);
   const [draftSemifinalMatches, setDraftSemifinalMatches] = useState<Match[]>([]);
+  const [isBypassingQuarters, setIsBypassingQuarters] = useState(false);
+  const [draftQuarterfinalMatches, setDraftQuarterfinalMatches] = useState<Match[]>([]);
   const [isBypassingFinals, setIsBypassingFinals] = useState(false);
   const [draftFinalMatches, setDraftFinalMatches] = useState<Match[]>([]);
   const [isCustomizedPlayoffs, setIsCustomizedPlayoffs] = useState(false);
@@ -158,11 +171,13 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
         );
         setBoxesData(initialBoxes);
       }
+    } else if (isGroupMode) {
+      setBoxesData([generateGironeForCustomFlow(pairs, numCampi, tournamentDate, hasReturnLeg)]);
     } else {
       const initialBoxes = distributePairsIntoBoxes(pairs, numCampi, tournamentDate);
       setBoxesData(initialBoxes);
     }
-  }, [pairs, isSingles, isAmericanoMode, numCampi, tournamentDate, tournamentStartingElos]);
+  }, [pairs, isSingles, isAmericanoMode, isGroupMode, hasReturnLeg, numCampi, tournamentDate, tournamentStartingElos]);
 
   // Update match score helper
   const handleScoreChange = (
@@ -170,6 +185,12 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
     matchIndex: number,
     sets: SetScore[]
   ) => {
+    // Un risultato della fase iniziale cambia la classifica: le fasi successive già generate non valgono più
+    // (si rigenerano con "Procedi"); così "Salva Torneo in corso" non salva quarti/semifinali/finali superati.
+    setQuarterfinalMatches([]);
+    setSemifinalMatches([]);
+    setFinalMatches([]);
+    setIsCustomizedPlayoffs(false);
     setBoxesData(prev => {
       const copy = [...prev];
       const box = { ...copy[boxIndex] };
@@ -199,6 +220,12 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
     return calculateStandingsForBoxes(boxesData, isSingles);
   }, [boxesData, isSingles]);
 
+  // Con i Quarti: qualificate esattamente le prime 8 coppie / 16 giocatori nell'ordine di merito
+  const quarterQualifierIds = useMemo(() => {
+    if (!hasQuarters) return null;
+    return new Set(seedQualifiers(boxStandings).slice(0, isSingles ? 16 : 8).map(s => s.id));
+  }, [hasQuarters, boxStandings, isSingles]);
+
   // Controlla se tutti i match dei box sono completati
   const areAllBoxMatchesComplete = useMemo(() => {
     if (!boxesData.length) return false;
@@ -214,7 +241,21 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
       return;
     }
 
-    if (hasSemifinals) {
+    // Fasi successive rigenerate da capo: niente quarti/semifinali/finali vecchi nei salvataggi
+    setQuarterfinalMatches([]);
+    setSemifinalMatches([]);
+    setFinalMatches([]);
+    setIsCustomizedPlayoffs(false);
+
+    if (hasQuarters) {
+      const matches = generateQuarterfinalsMatches(boxStandings, isSingles, tournamentDate, numCampi);
+      if (matches.length === 0) {
+        showHIGAlert(`Impossibile generare i quarti di finale: servono almeno ${isSingles ? '16 giocatori' : '8 coppie'} in classifica.`);
+        return;
+      }
+      setQuarterfinalMatches(matches);
+      setStep('quarters');
+    } else if (hasSemifinals) {
       generateSemifinals();
       setStep('semifinals');
     } else if (hasFinals) {
@@ -245,6 +286,38 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
     setFinalMatches(matches);
   };
 
+  // Genera semifinali dopo i quarti
+  const handleProceedFromQuarters = () => {
+    if (quarterfinalMatches.some(m => m.winner === 'draw')) {
+      showHIGAlert('Un quarto di finale non può finire in parità: correggi il risultato.');
+      return;
+    }
+    const matches = generateSemifinalsFromQuarterfinals(quarterfinalMatches, tournamentDate);
+    if (matches.length === 0) {
+      showHIGAlert('Inserisci i risultati di tutti i quarti di finale.');
+      return;
+    }
+    setSemifinalMatches(matches);
+    setFinalMatches([]);
+    setStep('semifinals');
+  };
+
+  const handleQfScoreChange = (idx: number, sets: SetScore[]) => {
+    // Cambia chi va in semifinale: semifinali e finali già generate non valgono più
+    setSemifinalMatches([]);
+    setFinalMatches([]);
+    setQuarterfinalMatches(prev => {
+      const copy = [...prev];
+      const match = { ...copy[idx] };
+      const t1 = sets.reduce((s, x) => s + (x.team1 || 0), 0);
+      const t2 = sets.reduce((s, x) => s + (x.team2 || 0), 0);
+      match.sets = sets;
+      match.winner = (t1 > 0 || t2 > 0) ? (t1 === t2 ? 'draw' : t1 > t2 ? 'team1' : 'team2') : null;
+      copy[idx] = match;
+      return copy;
+    });
+  };
+
   // Genera finali dopo le semifinali
   const handleProceedFromSemifinals = () => {
     const allSfDone = semifinalMatches.length > 0 && semifinalMatches.every(m => m.winner !== null);
@@ -260,6 +333,7 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
 
   // Score change per Semifinali
   const handleSfScoreChange = (idx: number, sets: SetScore[]) => {
+    setFinalMatches([]);
     setSemifinalMatches(prev => {
       const copy = [...prev];
       const match = { ...copy[idx] };
@@ -295,6 +369,7 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
       const boxMatches = boxesData.flatMap(b => b.matches);
       const allMatchesList: Omit<Match, 'id'>[] = [
         ...boxMatches,
+        ...quarterfinalMatches,
         ...semifinalMatches,
         ...finalMatches,
       ].map(m => ({
@@ -359,6 +434,7 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
       const boxMatches = boxesData.flatMap(b => b.matches);
       const allMatchesList: Omit<Match, 'id'>[] = [
         ...boxMatches,
+        ...quarterfinalMatches,
         ...semifinalMatches,
         ...finalMatches,
       ].map(m => ({
@@ -450,6 +526,7 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
 
     const allMatches = [
       ...boxesData.flatMap(b => b.matches),
+      ...quarterfinalMatches,
       ...semifinalMatches,
       ...finalMatches,
     ];
@@ -463,7 +540,9 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
       semifinalMatches,
       finalMatches,
       indStandings as any,
-      getPlayerById
+      getPlayerById,
+      undefined,
+      quarterfinalMatches
     );
   };
 
@@ -581,8 +660,19 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
               step === 'boxes' ? 'bg-sky-500 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
             }`}>
               {isAmericanoMode ? <SFIcon name="shuffle" size={13} /> : <BoxIcon size={13} />}
-              <span>{isAmericanoMode ? 'Fase Americano' : 'Fase Box'}</span>
+              <span>{isAmericanoMode ? 'Fase Americano' : isGroupMode ? `Fase ${groupLabel}` : 'Fase Box'}</span>
             </div>
+            {hasQuarters && (
+              <>
+                <span className="text-slate-300 dark:text-slate-600">→</span>
+                <div className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
+                  step === 'quarters' ? 'bg-sky-500 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                }`}>
+                  <SFIcon name="bolt.fill" size={13} />
+                  <span>Quarti</span>
+                </div>
+              </>
+            )}
             {hasSemifinals && (
               <>
                 <span className="text-slate-300 dark:text-slate-600">→</span>
@@ -626,6 +716,8 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
                           <h3 className="font-bold text-base text-slate-900 dark:text-white">
                             {isAmericanoMode
                               ? `Torneo Americano (${box.players.length} Giocatori)`
+                              : isGroupMode
+                              ? `${groupLabel}${hasReturnLeg ? ' (Andata e Ritorno)' : ''}`
                               : `Box ${box.boxNumber} — Campo ${box.courtNumber}`}
                           </h3>
                           <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
@@ -633,6 +725,8 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
                               ? `${box.matches.length} Partite totali su ${numCampi} ${numCampi === 1 ? 'campo' : 'campi'} a rotazione continua`
                               : isSingles
                               ? `${box.players.length} Giocatori • ${box.matches.length} Partite a rotazione`
+                              : isGroupMode
+                              ? `${box.pairs?.length || 0} Coppie • ${box.matches.length} Partite su ${numCampi} ${numCampi === 1 ? 'campo' : 'campi'}`
                               : `${box.pairs?.length || 0} Coppie • Mini Girone`}
                           </p>
                         </div>
@@ -657,6 +751,9 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
                           >
                             <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center justify-between pb-1.5 border-b border-slate-200/50 dark:border-white/5">
                               <span>
+                                {box.firstReturnRound && match.roundNumber
+                                  ? (match.roundNumber >= box.firstReturnRound ? 'Ritorno • ' : 'Andata • ')
+                                  : ''}
                                 {match.roundNumber ? `Turno ${match.roundNumber} • ` : ''}Partita {mIdx + 1}
                               </span>
                               <span className="font-semibold text-slate-500 dark:text-slate-400">Campo {match.courtNumber || box.courtNumber}</span>
@@ -717,7 +814,7 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
                     {/* Classifica Box / Americano */}
                     <div className="pt-3 border-t border-slate-100 dark:border-white/5">
                       <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
-                        {isAmericanoMode ? 'Classifica Generale Americano' : `Classifica Box ${box.boxNumber}`}
+                        {isAmericanoMode ? 'Classifica Generale Americano' : isGroupMode ? `Classifica ${groupLabel}` : `Classifica Box ${box.boxNumber}`}
                       </h4>
                       <div className="overflow-x-auto">
                         <table className="w-full text-xs">
@@ -731,7 +828,14 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
                           </thead>
                           <tbody>
                             {boxStandings[box.boxNumber]?.map((st, sIdx) => {
-                              const isQualifying = hasSemifinals ? sIdx < (isAmericanoMode ? 8 : 2) : hasFinals ? sIdx < (isAmericanoMode ? 4 : 2) : sIdx < 2;
+                              const isQualifying = quarterQualifierIds ? quarterQualifierIds.has(st.id) : sIdx < qualifyingPerGroup({
+                                firstPhase,
+                                isSingles,
+                                numGroups: boxesData.length,
+                                hasQuarters,
+                                hasSemifinals,
+                                hasFinals,
+                              });
                               const boxLetter = String.fromCharCode(64 + box.boxNumber);
                               const badgeCode = `${boxLetter}${sIdx + 1}`;
                               return (
@@ -754,7 +858,7 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
                                   </td>
                                   <td className="py-1.5 break-words">
                                     {st.displayName}
-                                    {isSingles && (hasSemifinals || hasFinals) && (
+                                    {isSingles && (hasQuarters || hasSemifinals || hasFinals) && (
                                       <span className={`ml-1.5 px-1.5 py-0.5 rounded text-[11px] font-black ${
                                         isQualifying
                                           ? 'bg-emerald-600 text-white shadow-xs'
@@ -793,11 +897,106 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
                   disabled={!areAllBoxMatchesComplete}
                   className="w-full sm:flex-1 font-bold"
                 >
-                  {hasSemifinals ? 'Procedi alle Semifinali →' : hasFinals ? 'Procedi alle Finali →' : 'Completa Torneo'}
+                  {hasQuarters ? 'Procedi ai Quarti →' : hasSemifinals ? 'Procedi alle Semifinali →' : hasFinals ? 'Procedi alle Finali →' : 'Completa Torneo'}
                 </Button>
               </div>
             </div>
           )}
+
+          {/* STEP 2a: QUARTI DI FINALE */}
+          {step === 'quarters' && (() => {
+            const activeMatches = isBypassingQuarters ? draftQuarterfinalMatches : quarterfinalMatches;
+            const selectedPlayerIds = getAssignedPlayerIdsInPhase(activeMatches);
+
+            const handleStartBypass = () => {
+              setDraftQuarterfinalMatches(JSON.parse(JSON.stringify(quarterfinalMatches)));
+              setIsBypassingQuarters(true);
+            };
+
+            const handleConfirmNewPairs = () => {
+              const err = getPlayoffPhaseTeamsError(draftQuarterfinalMatches);
+              if (err) {
+                showHIGAlert(err);
+                return;
+              }
+              setQuarterfinalMatches(draftQuarterfinalMatches);
+              setIsCustomizedPlayoffs(true);
+              setIsBypassingQuarters(false);
+            };
+
+            const handleCancelBypass = () => {
+              setIsBypassingQuarters(false);
+              setDraftQuarterfinalMatches([]);
+            };
+
+            return (
+              <div className="space-y-6">
+                <PlayoffBypassHeader
+                  title="Quarti di Finale"
+                  subtitle="Le migliori 8 squadre si affrontano a eliminazione diretta. Le vincenti dei Quarti 1 e 2 e quelle dei Quarti 3 e 4 si incontrano in semifinale."
+                  isEditing={isBypassingQuarters}
+                  onStartBypass={handleStartBypass}
+                  onConfirmNewPairs={handleConfirmNewPairs}
+                  onCancelBypass={handleCancelBypass}
+                  isCustomized={isCustomizedPlayoffs}
+                />
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {activeMatches.map((match, idx) => (
+                    <PlayoffMatchCard
+                      key={match.id || idx}
+                      title={`Quarto di Finale ${idx + 1}`}
+                      matchIndex={idx}
+                      team1={match.team1}
+                      team2={match.team2}
+                      sets={match.sets || [{ team1: 0, team2: 0 }]}
+                      onSetsChange={isBypassingQuarters ? undefined : (sets) => handleQfScoreChange(idx, sets)}
+                      isEditing={isBypassingQuarters}
+                      tournamentPlayers={allTournamentPlayers}
+                      selectedPlayerIdsInPhase={selectedPlayerIds}
+                      onPlayerChange={(mIdx, teamKey, playerIdx, newPlayerId) => {
+                        setDraftQuarterfinalMatches(prev => {
+                          const updated = [...prev];
+                          const currentMatch = { ...updated[mIdx] };
+                          const team = [...currentMatch[teamKey]] as [string, string];
+                          team[playerIdx] = newPlayerId;
+                          currentMatch[teamKey] = team;
+                          updated[mIdx] = currentMatch;
+                          return updated;
+                        });
+                      }}
+                      getPlayerById={getPlayerById}
+                      bgColor="bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-white/10 shadow-sm"
+                      titleColor="text-purple-600 dark:text-purple-400"
+                    />
+                  ))}
+                </div>
+
+                {!isBypassingQuarters && (
+                  <div className="flex flex-col sm:flex-row items-center gap-3 pt-4 border-t border-slate-100 dark:border-white/5">
+                    <Button onClick={() => setStep('boxes')} variant="outline" className="w-full sm:w-auto font-bold">
+                      {isAmericanoMode ? "← Torna all'Americano" : isGroupMode ? `← Torna al ${groupLabel}` : '← Torna ai Box'}
+                    </Button>
+                    <Button
+                      onClick={() => handleSaveCalendar(false)}
+                      variant="success"
+                      disabled={isSavingCalendar}
+                      className="w-full sm:w-auto font-bold"
+                    >
+                      {isSavingCalendar ? 'Salvataggio...' : 'Salva Torneo in corso'}
+                    </Button>
+                    <Button
+                      onClick={handleProceedFromQuarters}
+                      disabled={quarterfinalMatches.some(m => !m.winner)}
+                      className="w-full sm:flex-1 font-bold"
+                    >
+                      Procedi alle Semifinali →
+                    </Button>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* STEP 2: SEMIFINALI */}
           {step === 'semifinals' && (() => {
@@ -870,8 +1069,8 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
 
                 {!isBypassingSemifinals && (
                   <div className="flex flex-col sm:flex-row items-center gap-3 pt-4 border-t border-slate-100 dark:border-white/5">
-                    <Button onClick={() => setStep('boxes')} variant="outline" className="w-full sm:w-auto font-bold">
-                      ← Torna ai Box
+                    <Button onClick={() => setStep(hasQuarters ? 'quarters' : 'boxes')} variant="outline" className="w-full sm:w-auto font-bold">
+                      {hasQuarters ? '← Torna ai Quarti' : isGroupMode ? `← Torna al ${groupLabel}` : '← Torna ai Box'}
                     </Button>
                     <Button
                       onClick={() => handleSaveCalendar(false)}

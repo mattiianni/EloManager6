@@ -6837,9 +6837,9 @@ export const printCustomTournamentBlank = (
         if (firstPhase === 'americano') {
             boxHeaderTitle = `FASE AMERICANO • ${box.players.length} GIOCATORI (${config?.numCampi || 1} CAMPI)`;
         } else if (firstPhase === 'torneotto') {
-            boxHeaderTitle = `TORNEOTTO • CAMPO ${box.boxNumber}`;
+            boxHeaderTitle = `TORNEOTTO${phases.includes('ritorno') ? ' ANDATA E RITORNO' : ''} • ${Math.floor(box.players.length / 2)} COPPIE (${config?.numCampi || 1} ${(config?.numCampi || 1) === 1 ? 'CAMPO' : 'CAMPI'})`;
         } else if (firstPhase === 'girone') {
-            boxHeaderTitle = `GIRONE ALL'ITALIANA • CAMPO ${box.boxNumber}`;
+            boxHeaderTitle = `GIRONE ALL'ITALIANA${phases.includes('ritorno') ? ' ANDATA E RITORNO' : ''} • ${Math.floor(box.players.length / 2)} COPPIE (${config?.numCampi || 1} ${(config?.numCampi || 1) === 1 ? 'CAMPO' : 'CAMPI'})`;
         } else {
             boxHeaderTitle = `BOX ${box.boxNumber} • CAMPO ${box.boxNumber}`;
         }
@@ -6882,9 +6882,18 @@ export const printCustomTournamentBlank = (
         // Tabella Classifica Box in bianco per compilazione a bordo campo
         const isTwoBoxSingles = isSingles && boxes.length === 2;
         const boxLetter = box.boxNumber === 1 ? 'A' : 'B';
-        const standingsBlankRows = [1, 2, 3, 4].map(pos => {
+        // Girone Italiano / TorneOtto: una riga per coppia e qualificate secondo la fase successiva
+        const isGroupPhase = !isSingles && (firstPhase === 'girone' || firstPhase === 'torneotto');
+        const groupTeams = isGroupPhase ? Math.max(4, Math.floor(box.players.length / 2)) : 4;
+        const groupQualifiers = hasQuarters ? 8 : (hasSemifinals || hasFinals) ? 4 : 0;
+        const groupNextLabel = hasQuarters ? 'Quarti' : hasSemifinals ? 'Semi' : 'Finali';
+        const standingsBlankRows = Array.from({ length: groupTeams }, (_, i) => i + 1).map(pos => {
             let nextPhaseBadge = '<span style="color: #94a3b8; font-size: 9.5px;">-</span>';
-            if (isTwoBoxSingles) {
+            if (isGroupPhase) {
+                if (pos <= groupQualifiers) {
+                    nextPhaseBadge = `<span style="color: #059669; font-weight: 700; font-size: 9.5px;">Qualif. ${groupNextLabel}</span>`;
+                }
+            } else if (isTwoBoxSingles) {
                 if (pos <= 2) {
                     nextPhaseBadge = `<span style="display: inline-block; font-size: 9.5px; font-weight: 800; color: #0284c7; background: #e0f2fe; padding: 2px 6px; border-radius: 4px; border: 1px solid #bae6fd;">${boxLetter}${pos}</span>`;
                 } else {
@@ -6919,7 +6928,7 @@ export const printCustomTournamentBlank = (
                 </table>
                 <div style="margin-top: 8px; padding-top: 6px; border-top: 1px dashed #cbd5e1;">
                     <div style="font-size: 10.5px; font-weight: 700; color: #059669; margin-bottom: 4px; display: flex; align-items: center;">
-                        ${PDF_ICONS.standings} CLASSIFICA BOX ${box.boxNumber} (COMPILARE A BORDO CAMPO)
+                        ${PDF_ICONS.standings} ${isGroupPhase ? `CLASSIFICA ${firstPhase === 'torneotto' ? 'TORNEOTTO' : 'GIRONE'}` : `CLASSIFICA BOX ${box.boxNumber}`} (COMPILARE A BORDO CAMPO)
                     </div>
                     <table style="width: 100%; border: 1px solid #e2e8f0; border-radius: 4px; overflow: hidden; margin-bottom: 4px;">
                         <thead>
@@ -7238,7 +7247,8 @@ export const printCustomTournamentComplete = (
     finalMatches: Match[],
     individualStandings: { player: Player; eloChange: number; rank: number; gamesWon: number; gamesLost: number; winPercentage: number }[],
     getPlayerById: (id: string) => Player | undefined,
-    displayNameOverride?: string
+    displayNameOverride?: string,
+    quarterfinalMatches: Match[] = []
 ) => {
     const displayName = displayNameOverride || tournament.name;
     const isSingles = config?.playerMode === 'singles';
@@ -7297,9 +7307,9 @@ export const printCustomTournamentComplete = (
         if (firstPhase === 'americano') {
             boxHeaderTitle = `FASE AMERICANO • ${box.players.length} GIOCATORI`;
         } else if (firstPhase === 'torneotto') {
-            boxHeaderTitle = `TORNEOTTO • CAMPO ${box.boxNumber}`;
+            boxHeaderTitle = `TORNEOTTO${phases.includes('ritorno') ? ' ANDATA E RITORNO' : ''} • ${Math.floor(box.players.length / 2)} COPPIE (${config?.numCampi || 1} ${(config?.numCampi || 1) === 1 ? 'CAMPO' : 'CAMPI'})`;
         } else if (firstPhase === 'girone') {
-            boxHeaderTitle = `GIRONE ALL'ITALIANA • CAMPO ${box.boxNumber}`;
+            boxHeaderTitle = `GIRONE ALL'ITALIANA${phases.includes('ritorno') ? ' ANDATA E RITORNO' : ''} • ${Math.floor(box.players.length / 2)} COPPIE (${config?.numCampi || 1} ${(config?.numCampi || 1) === 1 ? 'CAMPO' : 'CAMPI'})`;
         }
 
         return `
@@ -7333,6 +7343,27 @@ export const printCustomTournamentComplete = (
             </div>
         `;
     }).join('');
+
+    let quarterfinalsContent = '';
+    if (quarterfinalMatches.length > 0) {
+        quarterfinalsContent = `
+            <div class="section-block" style="margin: 22px 0; page-break-inside: avoid; break-inside: avoid;">
+                <div style="font-size: 12.5px; font-weight: 700; margin: 20px 0 6px 0; padding: 6px 10px; background: #faf5ff; border-left: 4px solid #7c3aed; color: #581c87; border-radius: 4px; display: flex; align-items: center;">
+                    ${PDF_ICONS.zap} QUARTI DI FINALE
+                </div>
+                <table style="margin-bottom: 6px;">
+                    <tbody>
+                        ${quarterfinalMatches.map((match, idx) => `
+                            <tr style="height: 20px;">
+                                <td colspan="3" style="background: #faf5ff; padding: 5px 8px; font-size: 11px; font-weight: 700; color: #581c87; height: 24px; border-bottom: 1px solid #e9d5ff;">Quarto di Finale ${idx + 1}</td>
+                            </tr>
+                            ${generateMatchRow(match)}
+                        `).join('')}
+                    </tbody>
+                </table>
+            </div>
+        `;
+    }
 
     let semifinalsContent = '';
     if (semifinalMatches.length > 0) {
@@ -7424,6 +7455,7 @@ export const printCustomTournamentComplete = (
 
         ${boxesContent}
 
+        ${quarterfinalsContent}
         ${semifinalsContent}
 
         ${finalsContent}

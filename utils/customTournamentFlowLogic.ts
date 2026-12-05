@@ -6,6 +6,8 @@ export interface CustomBoxData {
   players: Player[];
   pairs?: [Player, Player][];
   matches: Match[];
+  /** Girone con Ritorno: primo turno del ritorno (le partite da questo turno in poi sono di ritorno). */
+  firstReturnRound?: number;
 }
 
 export interface BoxStandingItem {
@@ -1021,4 +1023,409 @@ export function computeIndividualStandings(
 export function resolveCustomBlankPlayoffType(customFlowConfig: { phases?: string[] } | null | undefined): 'semifinals' | 'finals_only' {
     const phases = Array.isArray(customFlowConfig?.phases) ? customFlowConfig!.phases : [];
     return phases.some(p => String(p).toLowerCase().includes('semi')) ? 'semifinals' : 'finals_only';
+}
+
+// -------------------------------------------------------------
+// Fase iniziale, Girone Italiano / TorneOtto (con Ritorno), Quarti di Finale
+// -------------------------------------------------------------
+
+export type CustomFirstPhase = 'box' | 'americano' | 'girone' | 'torneotto';
+
+const FIRST_PHASES: CustomFirstPhase[] = ['girone', 'torneotto', 'box', 'americano'];
+
+/**
+ * Fase iniziale del Torneo Personale: la prima fase a classifica configurata (Girone, TorneOtto, Box o Americano).
+ * Senza fase a classifica si gioca a Box, come prima.
+ */
+export function resolveCustomFirstPhase(phases: readonly string[] | null | undefined): CustomFirstPhase {
+  const found = (phases || []).find(p => (FIRST_PHASES as string[]).includes(p));
+  return (found as CustomFirstPhase) || 'box';
+}
+
+/**
+ * Girone all'italiana tra coppie fisse (usato anche dal TorneOtto: 4 coppie, 3 partite a testa).
+ * Calendario con il metodo del cerchio; ogni giornata è divisa in turni da al massimo `numCampi` partite.
+ * Con `withReturn` si gioca anche il ritorno: stesse partite, squadre invertite, turni successivi all'andata.
+ */
+export function generateGironeForCustomFlow(
+  pairs: [Player, Player][],
+  numCampi: number,
+  tournamentDate: string,
+  withReturn = false
+): CustomBoxData {
+  const sortedPairs = [...pairs].sort((a, b) => {
+    const avgA = (a[0].currentElo + a[1].currentElo) / 2;
+    const avgB = (b[0].currentElo + b[1].currentElo) / 2;
+    return avgB - avgA;
+  });
+  const fields = Math.max(1, numCampi || 1);
+  const n = sortedPairs.length;
+  const box: CustomBoxData = {
+    boxNumber: 1,
+    courtNumber: 1,
+    players: sortedPairs.flatMap(p => [p[0], p[1]]),
+    pairs: sortedPairs,
+    matches: [],
+  };
+  if (n < 2) return box;
+
+  const slots: ([Player, Player] | null)[] = [...sortedPairs];
+  if (n % 2 === 1) slots.push(null);
+  const size = slots.length;
+
+  // Giornate di andata (metodo del cerchio, primo elemento fisso)
+  const legRounds: [[Player, Player], [Player, Player]][][] = [];
+  let current = [...slots];
+  for (let r = 0; r < size - 1; r++) {
+    const round: [[Player, Player], [Player, Player]][] = [];
+    for (let i = 0; i < size / 2; i++) {
+      const a = current[i];
+      const b = current[size - 1 - i];
+      if (a && b) round.push(r % 2 === 1 && i === 0 ? [b, a] : [a, b]);
+    }
+    legRounds.push(round);
+    const rest = current.slice(1);
+    rest.unshift(rest.pop() as [Player, Player] | null);
+    current = [current[0], ...rest];
+  }
+
+  const legs = withReturn ? [false, true] : [false];
+  let turn = 0;
+  let matchIdx = 1;
+  legs.forEach(isReturn => {
+    if (isReturn) box.firstReturnRound = turn + 1;
+    legRounds.forEach(round => {
+      for (let start = 0; start < round.length; start += fields) {
+        turn++;
+        round.slice(start, start + fields).forEach(([a, b], k) => {
+          const [t1, t2] = isReturn ? [b, a] : [a, b];
+          box.matches.push({
+            id: `girone-m${matchIdx++}`,
+            date: tournamentDate,
+            team1: [t1[0].id, t1[1].id],
+            team2: [t2[0].id, t2[1].id],
+            sets: [{ team1: 0, team2: 0 }],
+            winner: null,
+            phase: 'group',
+            groupNumber: 1,
+            courtNumber: k + 1,
+            roundNumber: turn,
+            tournamentId: 'temp',
+          } as Match);
+        });
+      }
+    });
+  });
+
+  return box;
+}
+
+const compareStanding = (a: BoxStandingItem, b: BoxStandingItem) => {
+  if (b.points !== a.points) return b.points - a.points;
+  if (b.diff !== a.diff) return b.diff - a.diff;
+  return b.gamesWon - a.gamesWon;
+};
+
+/**
+ * Ordine di merito dopo la fase iniziale: con un solo gruppo è la sua classifica; con più box prima tutti i primi,
+ * poi tutti i secondi e così via, a parità di posizione per punti, differenza games e games vinti.
+ */
+export function seedQualifiers(boxStandings: Record<number, BoxStandingItem[]>): BoxStandingItem[] {
+  const groups = Object.keys(boxStandings).map(Number).sort((a, b) => a - b).map(k => boxStandings[k] || []);
+  const maxLen = Math.max(0, ...groups.map(g => g.length));
+  const seeds: BoxStandingItem[] = [];
+  for (let pos = 0; pos < maxLen; pos++) {
+    seeds.push(...groups.map(g => g[pos]).filter((s): s is BoxStandingItem => !!s).sort(compareStanding));
+  }
+  return seeds;
+}
+
+const teamIdsOf = (item: BoxStandingItem, isSingles: boolean): string[] | null => {
+  if (isSingles) return item.id ? [item.id] : null;
+  return item.pair ? [item.pair[0].id, item.pair[1].id] : null;
+};
+
+/**
+ * Quarti di finale dai migliori 8 (coppie) o 16 (giocatori singoli) della fase iniziale.
+ * Tabellone: QF1 1ª-8ª, QF2 4ª-5ª, QF3 2ª-7ª, QF4 3ª-6ª (le vincenti di QF1/QF2 e QF3/QF4 si incontrano in semifinale).
+ * Coppie da 2 box: incroci A1-B4, B2-A3, B1-A4, A2-B3. Singoli: le squadre uniscono il k° e il (17-k)° classificato.
+ */
+export function generateQuarterfinalsMatches(
+  boxStandings: Record<number, BoxStandingItem[]>,
+  isSingles: boolean,
+  tournamentDate: string,
+  numCampi = 4
+): Match[] {
+  const fields = Math.max(1, numCampi || 1);
+  let teams: string[][] = [];
+
+  const boxNumbers = Object.keys(boxStandings).map(Number).sort((a, b) => a - b);
+  if (!isSingles && boxNumbers.length === 2) {
+    const a = boxStandings[boxNumbers[0]] || [];
+    const b = boxStandings[boxNumbers[1]] || [];
+    if (a.length < 4 || b.length < 4) return [];
+    // Ordine di tabellone già incrociato: [A1, B4, B2, A3, B1, A4, A2, B3]
+    const order = [a[0], b[3], b[1], a[2], b[0], a[3], a[1], b[2]];
+    const ids = order.map(s => teamIdsOf(s, false));
+    if (ids.some(t => !t)) return [];
+    return [0, 1, 2, 3].map(i => buildQuarter(i, ids[i * 2]!, ids[i * 2 + 1]!, tournamentDate, fields));
+  }
+
+  const seeds = seedQualifiers(boxStandings);
+  if (isSingles) {
+    if (seeds.length < 16) return [];
+    for (let k = 0; k < 8; k++) teams.push([seeds[k].id, seeds[15 - k].id]);
+  } else {
+    if (seeds.length < 8) return [];
+    const ids = seeds.slice(0, 8).map(s => teamIdsOf(s, false));
+    if (ids.some(t => !t)) return [];
+    teams = ids as string[][];
+  }
+  // Teste di serie 1..8 → QF1 1-8, QF2 4-5, QF3 2-7, QF4 3-6
+  const bracket: [number, number][] = [[0, 7], [3, 4], [1, 6], [2, 5]];
+  return bracket.map(([x, y], i) => buildQuarter(i, teams[x], teams[y], tournamentDate, fields));
+}
+
+function buildQuarter(i: number, team1: string[], team2: string[], tournamentDate: string, fields: number): Match {
+  return {
+    id: `qf-${i + 1}`,
+    date: tournamentDate,
+    team1: team1 as [string, string],
+    team2: team2 as [string, string],
+    sets: [{ team1: 0, team2: 0 }],
+    winner: null,
+    phase: 'quarterfinal',
+    roundNumber: 1,
+    courtNumber: (i % fields) + 1,
+    tournamentId: 'temp',
+  } as Match;
+}
+
+/** Semifinali dalle vincenti dei quarti: SF1 = QF1 vs QF2, SF2 = QF3 vs QF4. Servono 4 quarti decisi. */
+export function generateSemifinalsFromQuarterfinals(quarterfinals: Match[], tournamentDate: string): Match[] {
+  const decided = (m?: Match) => !!m && (m.winner === 'team1' || m.winner === 'team2');
+  if (quarterfinals.length !== 4 || !quarterfinals.every(decided)) return [];
+  const w = (m: Match) => (m.winner === 'team1' ? m.team1 : m.team2);
+  return [[0, 1], [2, 3]].map(([x, y], i) => ({
+    id: `sf-${i + 1}`,
+    date: tournamentDate,
+    team1: w(quarterfinals[x]),
+    team2: w(quarterfinals[y]),
+    sets: [{ team1: 0, team2: 0 }],
+    winner: null,
+    phase: 'semifinal',
+    roundNumber: 1,
+    courtNumber: i + 1,
+    tournamentId: 'temp',
+  } as Match));
+}
+
+/**
+ * Quante posizioni di ogni gruppo vanno evidenziate come qualificate nella classifica della fase iniziale.
+ * I casi già esistenti (Box, Americano senza quarti) restano come prima.
+ */
+export function qualifyingPerGroup(opts: {
+  firstPhase: CustomFirstPhase;
+  isSingles: boolean;
+  numGroups: number;
+  hasQuarters: boolean;
+  hasSemifinals: boolean;
+  hasFinals: boolean;
+}): number {
+  const { firstPhase, isSingles, numGroups, hasQuarters, hasSemifinals, hasFinals } = opts;
+  const groups = Math.max(1, numGroups);
+  if (hasQuarters) return Math.ceil((isSingles ? 16 : 8) / groups);
+  if (firstPhase === 'girone' || firstPhase === 'torneotto') {
+    return hasSemifinals || hasFinals ? 4 : 2;
+  }
+  const isAmericano = isSingles && firstPhase === 'americano';
+  return hasSemifinals ? (isAmericano ? 8 : 2) : hasFinals ? (isAmericano ? 4 : 2) : 2;
+}
+
+// -------------------------------------------------------------
+// Stampa da Tornei di un Torneo Personale a coppie fisse
+// -------------------------------------------------------------
+
+const KNOCKOUT_PHASES = new Set(['quarterfinal', 'semifinal', 'final_1_2', 'final_3_4', 'finalina', 'consolation', 'consolation_final']);
+
+const withWinnerFromSets = (m: Match): Match => {
+  if (m.winner) return m;
+  const sets = m.sets || [];
+  const t1 = sets.reduce((s, x) => s + (Number(x.team1) || 0), 0);
+  const t2 = sets.reduce((s, x) => s + (Number(x.team2) || 0), 0);
+  if (t1 === 0 && t2 === 0) return m;
+  return { ...m, winner: t1 === t2 ? 'draw' : t1 > t2 ? 'team1' : 'team2' } as Match;
+};
+
+export interface CustomPairsPrintData {
+  boxes: CustomBoxData[];
+  boxStandings: { boxNumber: number; standings: { player: Player; points: number; gamesWon: number; gamesLost: number; gameDifference: number; rank: number }[] }[];
+  quarterfinalMatches: Match[];
+  semifinalMatches: Match[];
+  finalMatches: Match[];
+  individualStandings: IndividualStandingItem[];
+}
+
+/**
+ * Ricostruisce dalle partite salvate i dati di stampa di un Torneo Personale a coppie fisse (Girone, TorneOtto o Box).
+ * Le partite della fase iniziale si riconoscono dalla fase salvata; i box sono i gruppi di coppie che si sono
+ * affrontate tra loro (il Girone è un unico gruppo). L'ordine delle partite in DB non è affidabile: quarti e
+ * semifinali sono rimessi in ordine di tabellone (la finale 1°-2° ha in Squadra A la vincente della Semifinale 1).
+ */
+export function buildCustomPairsPrintData(
+  matches: Match[],
+  getPlayerById: (id: string) => Player | undefined
+): CustomPairsPrintData {
+  const all = matches.map(withWinnerFromSets);
+  const groupMatches = all
+    .filter(m => !KNOCKOUT_PHASES.has(String(m.phase || '')))
+    .sort((a, b) => (a.roundNumber || 0) - (b.roundNumber || 0) || String(a.id).localeCompare(String(b.id)));
+
+  // Gruppi di coppie collegate da almeno una partita (union-find)
+  const parent = new Map<string, string>();
+  const find = (k: string): string => {
+    if (!parent.has(k)) parent.set(k, k);
+    const p = parent.get(k)!;
+    if (p === k) return k;
+    const r = find(p);
+    parent.set(k, r);
+    return r;
+  };
+  const pairIds = new Map<string, [string, string]>();
+  groupMatches.forEach(m => {
+    const k1 = [...m.team1].sort().join('-');
+    const k2 = [...m.team2].sort().join('-');
+    pairIds.set(k1, [m.team1[0], m.team1[1]]);
+    pairIds.set(k2, [m.team2[0], m.team2[1]]);
+    const r1 = find(k1);
+    const r2 = find(k2);
+    if (r1 !== r2) parent.set(r2, r1);
+  });
+
+  const rootOrder: string[] = [];
+  groupMatches.forEach(m => {
+    const r = find([...m.team1].sort().join('-'));
+    if (!rootOrder.includes(r)) rootOrder.push(r);
+  });
+  // Numero di box salvato (groupNumber): l'ordine delle partite in DB non basta a dire quale box è il primo
+  const minGroup = (root: string) => Math.min(...groupMatches
+    .filter(m => find([...m.team1].sort().join('-')) === root)
+    .map(m => (Number(m.groupNumber) > 0 ? Number(m.groupNumber) : Infinity)));
+  rootOrder.sort((a, b) => minGroup(a) - minGroup(b));
+
+  const fallbackPlayer = (id: string): Player =>
+    getPlayerById(id) || ({ id, name: 'Giocatore', surname: '', currentElo: 1500, initialElo: 1500, position: 'Indifferente' } as unknown as Player);
+
+  const boxes: CustomBoxData[] = rootOrder.map((root, i) => {
+    const keys = Array.from(pairIds.keys()).filter(k => find(k) === root);
+    const pairs = keys.map(k => pairIds.get(k)!.map(fallbackPlayer) as [Player, Player]);
+    return {
+      boxNumber: i + 1,
+      courtNumber: i + 1,
+      players: pairs.flat(),
+      pairs,
+      matches: groupMatches.filter(m => find([...m.team1].sort().join('-')) === root),
+    };
+  });
+
+  const standingsByBox = calculateStandingsForBoxes(boxes, false);
+  const boxStandings = boxes.map(b => ({
+    boxNumber: b.boxNumber,
+    standings: (standingsByBox[b.boxNumber] || []).map(s => ({
+      player: s.player || ({ id: s.id, name: s.displayName, surname: '', currentElo: 1500, initialElo: 1500, position: 'Indifferente' } as unknown as Player),
+      points: s.points,
+      gamesWon: s.gamesWon,
+      gamesLost: s.gamesLost,
+      gameDifference: s.diff,
+      rank: s.rank,
+    })),
+  }));
+
+  const key = (t: string[]) => [...t].sort().join('-');
+  const finals = all.filter(m => m.phase === 'final_1_2' || m.phase === 'final_3_4')
+    .sort((a, b) => (a.phase === 'final_1_2' ? 0 : 1) - (b.phase === 'final_1_2' ? 0 : 1));
+  const ordered = orderPlayoffBracket(
+    all.filter(m => m.phase === 'quarterfinal'),
+    all.filter(m => m.phase === 'semifinal'),
+    finals
+  );
+  const semis = ordered.semifinals;
+  let quarters = ordered.quarterfinals;
+  const quartersOrdered = ordered.quartersOrdered;
+  if (quarters.length > 0 && !quartersOrdered) {
+    // Senza semifinali decise: ordine del tabellone dalla classifica (teste di serie 1-8, 4-5, 2-7, 3-6)
+    const boxNums = Object.keys(standingsByBox).map(Number).sort((a, b) => a - b);
+    if (boxNums.length === 2) {
+      // Incroci dei 2 box: QF1 A1-B4, QF2 B2-A3, QF3 B1-A4, QF4 A2-B3
+      const a = standingsByBox[boxNums[0]] || [];
+      const b = standingsByBox[boxNums[1]] || [];
+      const slots = [[a[0], b[3]], [b[1], a[2]], [b[0], a[3]], [a[1], b[2]]].map(t => t.map(x => x?.id));
+      const slotOf = (q: Match) => {
+        const i = slots.findIndex(ids => ids.includes(key(q.team1)) || ids.includes(key(q.team2)));
+        return i === -1 ? 9 : i;
+      };
+      quarters = [...quarters].sort((x, y) => slotOf(x) - slotOf(y));
+    } else {
+      quarters = orderQuartersBySeeds(quarters, seedQualifiers(standingsByBox).map(s => s.id));
+    }
+  }
+
+  return {
+    boxes,
+    boxStandings,
+    quarterfinalMatches: quarters,
+    semifinalMatches: semis,
+    finalMatches: finals,
+    individualStandings: computeIndividualStandings(boxes, all),
+  };
+}
+
+/**
+ * Ordine di tabellone di quarti e semifinali lette dal DB (dove l'ordine non è quello di inserimento):
+ * Semifinale 1 = quella vinta dalla Squadra A della finale 1°-2°; i quarti seguono le squadre delle semifinali
+ * (QF1 e QF2 → Semifinale 1, QF3 e QF4 → Semifinale 2). Se i collegamenti mancano, l'ordine resta quello ricevuto.
+ */
+export function orderPlayoffBracket(
+  quarterfinals: Match[],
+  semifinals: Match[],
+  finals: Match[]
+): { quarterfinals: Match[]; semifinals: Match[]; quartersOrdered: boolean } {
+  const key = (t: string[]) => [...t].sort().join('-');
+  const winnerKey = (m: Match) => (m.winner === 'team1' ? key(m.team1) : m.winner === 'team2' ? key(m.team2) : '');
+  const final12 = finals.find(m => m.phase === 'final_1_2');
+
+  let semis = [...semifinals];
+  if (semis.length === 2) {
+    const first = final12 ? semis.find(s => winnerKey(s) === key(final12.team1)) : undefined;
+    if (first) semis = [first, semis.find(s => s !== first)!];
+    else semis.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  }
+
+  let quarters = [...quarterfinals];
+  let quartersOrdered = false;
+  if (quarters.length === 4 && semis.length === 2) {
+    const byWinner = semis.flatMap(s => [key(s.team1), key(s.team2)]).map(k => quarters.find(q => winnerKey(q) === k));
+    if (byWinner.every(Boolean) && new Set(byWinner).size === 4) {
+      quarters = byWinner as Match[];
+      quartersOrdered = true;
+    }
+  }
+  return { quarterfinals: quarters, semifinals: semis, quartersOrdered };
+}
+
+/**
+ * Ordine di tabellone dei quarti dalla classifica (teste di serie 1-8, 4-5, 2-7, 3-6) quando le semifinali non sono
+ * ancora decise. Una squadra vale la miglior posizione tra la coppia (coppie fisse) o tra i suoi due giocatori (singoli).
+ */
+export function orderQuartersBySeeds(quarterfinals: Match[], seedIds: string[]): Match[] {
+  const pos = (team: string[]) => {
+    const asPair = seedIds.indexOf([...team].sort().join('-'));
+    const asPlayers = team.map(id => seedIds.indexOf(id)).filter(i => i >= 0);
+    const all = [asPair, ...asPlayers].filter(i => i >= 0);
+    return all.length ? Math.min(...all) : 99;
+  };
+  // Posizione 0-based della miglior testa di serie → quarto (singoli: squadra k = k° e (17-k)°, quindi conta il migliore)
+  const slotOfSeed = [0, 2, 3, 1, 1, 3, 2, 0];
+  const slot = (q: Match) => slotOfSeed[Math.min(pos(q.team1), pos(q.team2))] ?? 9;
+  return [...quarterfinals].sort((a, b) => slot(a) - slot(b));
 }

@@ -82,6 +82,31 @@ export function validateCustomFlow(
     }
   }
 
+  // Ogni fase una sola volta; una sola fase iniziale, in testa; Ritorno subito dopo Girone/TorneOtto;
+  // i Quarti portano alle Semifinali (le vincenti dei quarti sono 4: serve la semifinale prima delle finali).
+  const duplicated = phases.filter((p, i) => phases.indexOf(p) !== i);
+  if (duplicated.length > 0) {
+    errors.push('Ogni fase può comparire una sola volta nella sequenza.');
+  }
+
+  const startingPhases = phases.filter(p => ['girone', 'torneotto', 'box', 'americano'].includes(p));
+  if (new Set(startingPhases).size > 1) {
+    errors.push('Scegli una sola fase iniziale tra Girone Italiano, TorneOtto, Box e Americano.');
+  } else if (startingPhases.length > 0 && phases[0] !== startingPhases[0]) {
+    errors.push('La fase iniziale (Girone Italiano, TorneOtto, Box o Americano) deve essere la prima della sequenza.');
+  }
+
+  if (ritornoIndex !== -1 && (gironeIndex !== -1 || torneottoIndex !== -1)) {
+    const parentIndex = gironeIndex !== -1 ? gironeIndex : torneottoIndex;
+    if (ritornoIndex > parentIndex && ritornoIndex !== parentIndex + 1) {
+      errors.push('Il Ritorno va inserito subito dopo il Girone Italiano o il TorneOtto.');
+    }
+  }
+
+  if (quartiIndex !== -1 && semiIndex === -1) {
+    errors.push('Dopo i Quarti di Finale servono le Semifinali.');
+  }
+
   // Controllo fasi a eliminazione / playoff senza fase preliminare
   const hasRankingPhase = phases.some(p => ['girone', 'torneotto', 'box', 'americano'].includes(p));
   if ((quartiIndex !== -1 || semiIndex !== -1 || finaliIndex !== -1) && !hasRankingPhase) {

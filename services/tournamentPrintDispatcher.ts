@@ -8,6 +8,7 @@ import { calculateAllBoxStandings, createFinalsMatches, groupMatchesByPlayerSets
 import { Tournament, TournamentType, Match, Player, TournamentStandingEntry, TeamTournamentConfig, TeamTournamentFixture, TeamTournamentTeam, TeamTournamentMatchday } from '../types.ts';
 import { getTournamentDisplayName } from '../utils/tournamentLabels.ts';
 import { showHIGAlert } from '../utils/higDialogService.ts';
+import { buildCustomPairsPrintData, orderPlayoffBracket, orderQuartersBySeeds, seedQualifiers } from '../utils/customTournamentFlowLogic.ts';
 
 export interface PrintDeps {
     matches: Match[];
@@ -474,7 +475,44 @@ export const printTournamentDay = async (tournament: Tournament, deps: PrintDeps
             numCampi: (tournament as any).numCampi || 1,
         };
 
-        const { boxes, boxStandings, semifinalMatches, finalMatches, individualStandings } = processBeatTheBoxData(tournamentMatches, getPlayerById as any, tournament);
+        // Coppie fisse (Girone, TorneOtto, Box a coppie): fase iniziale e fasi finali ricostruite dalla fase salvata.
+        // Singoli: come prima (raggruppamento Beat the Box); i Quarti sono tenuti a parte, non tra le finali.
+        const isPairsMode = (customConfig?.playerMode || (tournament as any).playerMode) === 'pairs';
+        const quarterfinalsSingles = isPairsMode ? [] : tournamentMatches.filter(m => m.phase === 'quarterfinal');
+        // Singoli con Quarti (tornei nuovi, fasi sempre salvate): i box si ricostruiscono solo dalle partite di
+        // fase iniziale (una semifinale tra i 4 giocatori di un box non deve finire nel box) e le fasi finali si
+        // prendono dalla fase salvata, senza rigenerare semifinali "a runtime" dalla classifica dei box.
+        const knockoutPhases = new Set(['quarterfinal', 'semifinal', 'final_1_2', 'final_3_4']);
+        const singlesData = isPairsMode
+            ? null
+            : quarterfinalsSingles.length > 0
+                ? {
+                    ...processBeatTheBoxData(tournamentMatches.filter(m => !knockoutPhases.has(String(m.phase || ''))), getPlayerById as any),
+                    semifinalMatches: tournamentMatches.filter(m => m.phase === 'semifinal'),
+                    finalMatches: tournamentMatches
+                        .filter(m => m.phase === 'final_1_2' || m.phase === 'final_3_4')
+                        .sort((a, b) => (a.phase === 'final_1_2' ? 0 : 1) - (b.phase === 'final_1_2' ? 0 : 1)),
+                }
+                : processBeatTheBoxData(tournamentMatches, getPlayerById as any, tournament);
+        const singlesBracket = singlesData && quarterfinalsSingles.length > 0
+            ? orderPlayoffBracket(quarterfinalsSingles, singlesData.semifinalMatches, singlesData.finalMatches)
+            : null;
+        const { boxes, boxStandings, semifinalMatches, finalMatches, individualStandings, quarterfinalMatches } = isPairsMode
+            ? buildCustomPairsPrintData(tournamentMatches, getPlayerById as any)
+            : {
+                ...singlesData!,
+                semifinalMatches: singlesBracket ? singlesBracket.semifinals : singlesData!.semifinalMatches,
+                quarterfinalMatches: !singlesBracket
+                    ? quarterfinalsSingles
+                    : singlesBracket.quartersOrdered
+                        ? singlesBracket.quarterfinals
+                        : orderQuartersBySeeds(quarterfinalsSingles, seedQualifiers(Object.fromEntries(
+                            (singlesData!.boxStandings || []).map((b: any) => [b.boxNumber, (b.standings || []).map((st: any) => ({
+                                id: st.player?.id, displayName: '', points: st.points, gamesWon: st.gamesWon,
+                                gamesLost: st.gamesLost, diff: st.gameDifference, rank: st.rank,
+                            }))])
+                        )).map(x => x.id)),
+            };
 
         if (!hasAnyResults) {
             printCustomTournamentBlank(
@@ -492,9 +530,10 @@ export const printTournamentDay = async (tournament: Tournament, deps: PrintDeps
                 boxStandings,
                 semifinalMatches,
                 finalMatches,
-                individualStandings,
+                individualStandings as any,
                 getPlayerById,
-                displayName
+                displayName,
+                quarterfinalMatches
             );
         }
         return;

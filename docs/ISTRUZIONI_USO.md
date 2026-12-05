@@ -73,7 +73,7 @@ In `Sorteggi` un percorso guidato ti fa scegliere che cosa organizzare:
 2. **Torneo a Squadre**: sfide tra squadre numerate.
 3. **Torneo Singolo**: evento a coppie o a giocatori singoli in un solo appuntamento, con scelta anticipata del formato.
 4. **Nuova Giornata**: aggancia una nuova giornata a un torneo già attivo.
-5. **Crea Torneo Personale**: componi un torneo a tuo piacimento, scegliendo le fasi con il trascinamento (drag and drop): Box, Americano, Gironi, TorneOtto, Quarti, Semifinali e Finali. Funziona sia con coppie fisse sia con giocatori singoli.
+5. **Crea Torneo Personale**: componi un torneo a tuo piacimento, scegliendo le fasi con il trascinamento (drag and drop). Si parte da una sola fase iniziale (Girone Italiano, TorneOtto, Box o Americano), eventualmente con il Ritorno subito dopo Girone o TorneOtto, poi Quarti, Semifinali e Finali. Girone Italiano, TorneOtto e Ritorno sono per le coppie fisse; i Quarti richiedono le Semifinali e almeno 8 coppie o 16 giocatori. Funziona sia con coppie fisse sia con giocatori singoli.
 
 In qualsiasi momento puoi premere **`← Torna indietro`**, in alto, per tornare alla schermata iniziale. Su smartphone il pulsante per proseguire è fissato in basso, così lo raggiungi comodamente con una sola mano.
 

@@ -17,6 +17,13 @@ Eseguire ogni formato in stato `scheduled` e `completed`:
 - Tornei → card sotto la giornata: Messicano (tutti i turni), Torneo Libero e Eliminazione Diretta con risultati inseriti
   dalle card; nessun "Errore durante il salvataggio"; Messicano e Torneo Personale si concludono da "In Corso".
 - Torneo a Squadre → Modifica squadra con nomi simili a giocatori esistenti: compare la finestra "giocatore simile".
+- Torneo Personale (dal 05/12/2026): Girone Italiano + Ritorno + Semifinali + Finali con 4 coppie / 2 campi (12 partite,
+  Andata/Ritorno sulle card); Girone Italiano + Quarti + Semifinali + Finali con 8 coppie / 4 campi (quarti 1-8, 4-5,
+  2-7, 3-6; pareggio nei quarti rifiutato); TorneOtto + Finali (6 partite); Box singoli 16 giocatori / 4 campi + Quarti.
+  Costruttore: fase iniziale non in testa, Ritorno non dopo il girone, Quarti senza Semifinali → errore. Stampa da
+  Tornei (coppie e singoli): girone/box, quarti, semifinali e finali in ordine di tabellone, nessuna "Finalina" in più.
+  Torna indietro dalle Semifinali al Girone, cambia un risultato, "Salva Torneo in corso": salvate solo le partite del
+  girone; torna ai Quarti senza cambiare nulla e "Procedi": punteggi dei quarti conservati.
 - Round Robin + Finali: numero pari e dispari di coppie; solo girone, finale, semifinali; andata/ritorno.
 - Gironi + Fase Finale: 2 e 3 gironi; con e senza teste di serie.
 - Beat the Box: 4, 6 e 8 coppie.
