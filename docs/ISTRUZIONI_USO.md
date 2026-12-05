@@ -1,6 +1,6 @@
-# Istruzioni d'uso (v6.14.2)
+# Istruzioni d'uso (v6.15.0)
 
-Guida pratica, allineata all'interfaccia e al comportamento attuali di Padel ELO Manager (versione `v6.14.2`, `Dic 2026`).
+Guida pratica, allineata all'interfaccia e al comportamento attuali di Padel ELO Manager (versione `v6.15.0`, `Dic 2026`).
 
 ## Indice
 
@@ -73,7 +73,7 @@ In `Sorteggi` un percorso guidato ti fa scegliere che cosa organizzare:
 2. **Torneo a Squadre**: sfide tra squadre numerate.
 3. **Torneo Singolo**: evento a coppie o a giocatori singoli in un solo appuntamento, con scelta anticipata del formato.
 4. **Nuova Giornata**: aggancia una nuova giornata a un torneo già attivo.
-5. **Crea Torneo Personale**: componi un torneo a tuo piacimento, scegliendo le fasi con il trascinamento (drag and drop). Si parte da una sola fase iniziale (Girone Italiano, TorneOtto, Box o Americano), eventualmente con il Ritorno subito dopo Girone o TorneOtto, poi Quarti, Semifinali e Finali. Girone Italiano, TorneOtto e Ritorno sono per le coppie fisse; i Quarti richiedono le Semifinali e almeno 8 coppie o 16 giocatori. Funziona sia con coppie fisse sia con giocatori singoli.
+5. **Crea Torneo Personale**: componi un torneo a tuo piacimento, scegliendo le fasi con il trascinamento (drag and drop). Si parte da una sola fase iniziale (Girone Italiano, TorneOtto, Box o Americano), eventualmente con il Ritorno subito dopo Girone o TorneOtto, poi Quarti, Semifinali e Finali. Girone Italiano, TorneOtto e Ritorno sono per le coppie fisse; i Quarti richiedono le Semifinali e almeno 8 coppie o 16 giocatori. Funziona sia con coppie fisse sia con giocatori singoli. Con **Salva Torneo in corso** puoi interrompere e riprendere più tardi da `Tornei` (etichetta `In Corso - Inserisci Risultati`): il torneo riparte dalla fase in cui eri arrivato.
 
 In qualsiasi momento puoi premere **`← Torna indietro`**, in alto, per tornare alla schermata iniziale. Su smartphone il pulsante per proseguire è fissato in basso, così lo raggiungi comodamente con una sola mano.
 
@@ -232,9 +232,19 @@ In `Tornei` puoi:
 - eliminare il torneo
 - inserire una nuova giornata in una serie esistente
 
+I tornei sono divisi in tre sezioni, ognuna con la sua freccetta:
+
+- `Tornei Attivi` (aperta): i tornei in uso
+- `Tornei Archiviati` (chiusa): i tornei senza partite da oltre 2 mesi, o archiviati a mano. Si aprono e funzionano
+  come gli altri; quando inserisci una nuova giornata il torneo torna da solo tra gli Attivi
+- `Tornei Chiusi` (chiusa): i tornei chiusi per sempre. Si possono solo consultare e stampare
+
+Ogni torneo ha il blocco `Gestione torneo` con `Chiudi Torneo`, modifica, stampa ed elimina. `Chiudi Torneo` chiede se
+archiviare il torneo (per riprenderlo più avanti) o chiuderlo definitivamente: un torneo chiuso non si riapre più.
+
 Per i tornei a squadre:
 
-- il blocco `Gestione torneo` mostra le azioni sul torneo (modifica, stampa, elimina)
+- il blocco `Gestione torneo` mostra le azioni sul torneo (chiudi torneo, modifica, stampa, elimina)
 - le giornate sono elencate sotto, dalla meno recente alla più recente
 
 ## Stampa e PDF

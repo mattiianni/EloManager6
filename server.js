@@ -338,6 +338,13 @@ async function ensureTablesExist() {
     } catch (error) {
         logger.debug('Playoffs customized column update attempt', { message: error.message });
     }
+
+    // Tornei Archiviati / Chiusi: stato scelto a mano con "Chiudi Torneo" ('archived' | 'closed'; NULL = automatico)
+    try {
+        await sql`ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS lifecycle_state VARCHAR(20)`;
+    } catch (error) {
+        logger.debug('Lifecycle state column update attempt', { message: error.message });
+    }
     
     // Add giornata_name column if it doesn't exist
     try {
@@ -2244,6 +2251,7 @@ function mapDataPayload({ playersResult, deletedPlayersResult, matchesResult, te
             playerMode: t.player_mode || null,
             numCampi: t.num_campi || null,
             playoffsCustomized: !!t.playoffs_customized,
+            lifecycleState: t.lifecycle_state === 'archived' || t.lifecycle_state === 'closed' ? t.lifecycle_state : null,
             teamTournamentConfigCompleted: !!t.team_tournament_config_completed,
             teamTournamentRootId: t.team_tournament_root_id || null,
             teamTournamentRoundNumber: t.team_tournament_round_number || null,
@@ -2363,7 +2371,7 @@ app.get('/api/data', async (req, res) => {
                 SELECT 
                     t.id, t.name, t.type, t.date, t.club, t.status, t.americano_fields, t.americano_scoring_type, t.final_standings, t.giornata_name, t.num_gironi,
                     t.playoff_type, t.gironi_playoff_type, t.round_robin_playoff_type, t.round_robin_fields, t.round_robin_home_away, t.team_tournament_root_id, t.parent_tournament_name, t.day_label,
-                    t.custom_flow_config, t.player_mode, t.num_campi, t.playoffs_customized,
+                    t.custom_flow_config, t.player_mode, t.num_campi, t.playoffs_customized, t.lifecycle_state,
                     c.config_completed AS team_tournament_config_completed,
                     d.round_number AS team_tournament_round_number,
                     d.team1_number AS team_tournament_team1_number,
@@ -2415,7 +2423,7 @@ app.get('/api/session/data', async (req, res) => {
                 SELECT
                     t.id, t.name, t.type, t.date, t.club, t.status, t.americano_fields, t.americano_scoring_type, t.final_standings, t.giornata_name, t.num_gironi,
                     t.playoff_type, t.gironi_playoff_type, t.round_robin_playoff_type, t.round_robin_fields, t.round_robin_home_away, t.team_tournament_root_id, t.parent_tournament_name, t.day_label,
-                    t.custom_flow_config, t.player_mode, t.num_campi, t.playoffs_customized,
+                    t.custom_flow_config, t.player_mode, t.num_campi, t.playoffs_customized, t.lifecycle_state,
                     c.config_completed AS team_tournament_config_completed,
                     d.round_number AS team_tournament_round_number,
                     d.team1_number AS team_tournament_team1_number,
@@ -6343,6 +6351,22 @@ app.post('/api/tournaments/bulk-matches', async (req, res) => {
             });
         }
 
+        // Tornei Chiusi: non si aggiungono giornate (gruppo = giornataName || name, come nella pagina Tornei)
+        if (tournament.type !== 'Torneo a Squadre') {
+            const groupKey = String(tournament.giornataName || tournament.name).trim();
+            const closedRows = await sql`
+                SELECT id FROM tournaments
+                WHERE workspace_id = ${req.workspaceId}
+                  AND lifecycle_state = 'closed'
+                  AND (type IS NULL OR type <> 'Torneo a Squadre')
+                  AND COALESCE(NULLIF(giornata_name, ''), name) = ${groupKey}
+                LIMIT 1
+            `;
+            if (closedRows.length > 0) {
+                return res.status(409).json({ code: 'TOURNAMENT_CLOSED', message: `Il torneo "${groupKey}" è chiuso definitivamente: usa un altro nome.` });
+            }
+        }
+
         const tournamentId = randomUUID();
         const parentTournamentName = tournament.parentTournamentName || tournament.giornataName || null;
         const dayLabel = tournament.dayLabel || tournament.name;
@@ -6553,6 +6577,136 @@ app.put('/api/tournaments/mexican-progress', async (req, res) => {
     } catch (error) {
         logger.error('Failed to save mexican progress', error);
         res.status(500).json({ message: 'Failed to save mexican progress', error: error.message });
+    }
+});
+
+// PUT /api/tournaments/lifecycle - "Chiudi Torneo": archivia (si riprende con una nuova giornata) o chiude per sempre
+// tutte le giornate di un torneo. Un torneo chiuso non torna indietro.
+app.put('/api/tournaments/lifecycle', async (req, res) => {
+    try {
+        const { tournamentIds, state } = req.body || {};
+        if (!['archived', 'closed'].includes(state)) {
+            return res.status(400).json({ code: 'INVALID_STATE', message: 'Stato non valido' });
+        }
+        const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        if (!Array.isArray(tournamentIds) || tournamentIds.length === 0 || tournamentIds.some(id => typeof id !== 'string' || !UUID_RE.test(id))) {
+            return res.status(400).json({ code: 'INVALID_PAYLOAD', message: 'Torneo mancante' });
+        }
+        const ids = [...new Set(tournamentIds)];
+        const rows = await sql`SELECT id, lifecycle_state FROM tournaments WHERE id = ANY(${ids}::uuid[]) AND workspace_id = ${req.workspaceId}`;
+        if (rows.length !== ids.length) return res.status(404).json({ code: 'TOURNAMENT_NOT_FOUND', message: 'Torneo non trovato' });
+        if (rows.some(r => r.lifecycle_state === 'closed')) {
+            return res.status(409).json({ code: 'TOURNAMENT_CLOSED', message: 'Il torneo è chiuso definitivamente' });
+        }
+        await sql`UPDATE tournaments SET lifecycle_state = ${state} WHERE id = ANY(${ids}::uuid[]) AND workspace_id = ${req.workspaceId}`;
+        logger.info('Torneo archiviato/chiuso', { state, tournaments: ids.length });
+        res.json({ message: state === 'closed' ? 'Torneo chiuso' : 'Torneo archiviato', updated: ids.length });
+    } catch (error) {
+        logger.error('Failed to update tournament lifecycle', error);
+        res.status(500).json({ message: 'Failed to update tournament lifecycle', error: error.message });
+    }
+});
+
+// PUT /api/tournaments/custom-progress - Torneo Personale "in corso" già salvato: allinea le partite del torneo
+// a quelle del flusso in una sola transazione (aggiorna le esistenti, aggiunge le nuove anche senza risultato,
+// elimina le fasi superate). Evita un secondo torneo a ogni "Salva Torneo in corso" e permette la ripresa.
+app.put('/api/tournaments/custom-progress', async (req, res) => {
+    try {
+        const { tournamentId, matches = [], playoffsCustomized } = req.body || {};
+        if (!tournamentId) {
+            return res.status(400).json({ code: 'TOURNAMENT_ID_REQUIRED', message: 'Tournament ID is required' });
+        }
+        if (!Array.isArray(matches) || matches.length === 0 || matches.some(m => !m || typeof m !== 'object')) {
+            return res.status(400).json({ code: 'INVALID_PAYLOAD', message: 'Partite mancanti' });
+        }
+        const tournamentRows = await sql`
+            SELECT id, type, date, status FROM tournaments
+            WHERE id = ${tournamentId} AND workspace_id = ${req.workspaceId} LIMIT 1
+        `;
+        if (tournamentRows.length === 0) return res.status(404).json({ code: 'TOURNAMENT_NOT_FOUND', message: 'Torneo non trovato' });
+        const tournament = tournamentRows[0];
+        if (tournament.type !== 'Torneo Personale') {
+            return res.status(400).json({ code: 'NOT_CUSTOM', message: 'Il torneo non è un Torneo Personale' });
+        }
+        if (tournament.status === 'completed') {
+            return res.status(409).json({ code: 'TOURNAMENT_COMPLETED', message: 'Il torneo è già concluso' });
+        }
+
+        const storedRows = await sql`SELECT id FROM matches WHERE tournament_id = ${tournamentId} AND workspace_id = ${req.workspaceId}`;
+        const storedIds = new Set(storedRows.map(r => String(r.id)));
+        const seenIds = new Set();
+        const playerIds = new Set();
+        const normalized = [];
+        for (let index = 0; index < matches.length; index++) {
+            const m = matches[index];
+            if (!Array.isArray(m.team1) || m.team1.length !== 2 || !Array.isArray(m.team2) || m.team2.length !== 2
+                || new Set([...m.team1, ...m.team2]).size !== 4 || [...m.team1, ...m.team2].some(id => typeof id !== 'string' || !id)) {
+                return res.status(400).json({ code: 'INVALID_TEAMS', matchId: m.id || null, message: 'Ogni partita deve avere quattro giocatori distinti' });
+            }
+            if (m.sets !== undefined && !Array.isArray(m.sets)) {
+                return res.status(400).json({ code: 'INVALID_SETS', matchId: m.id || null, message: 'Punteggio non valido' });
+            }
+            const sets = Array.isArray(m.sets) && m.sets.length > 0 ? m.sets : [{ team1: 0, team2: 0 }];
+            const phase = typeof m.phase === 'string' && m.phase ? m.phase : 'group';
+            const outcome = validateStoredMatch({ match: { sets }, tournament, phase });
+            if (outcome.status === MATCH_OUTCOME.FORBIDDEN_DRAW || outcome.status === MATCH_OUTCOME.INVALID_SCORE) {
+                return sendOutcomeError(res, outcome.status, m.id || `index:${index}`);
+            }
+            const existing = typeof m.id === 'string' && storedIds.has(m.id) && !seenIds.has(m.id);
+            if (existing) seenIds.add(m.id);
+            [...m.team1, ...m.team2].forEach(id => playerIds.add(id));
+            normalized.push({
+                clientId: typeof m.id === 'string' ? m.id : null,
+                id: existing ? m.id : randomUUID(),
+                existing,
+                team1: m.team1,
+                team2: m.team2,
+                sets,
+                winner: outcome.winner || null,
+                phase,
+                date: m.date || tournament.date,
+                roundNumber: Number(m.roundNumber) > 0 ? Number(m.roundNumber) : null,
+                groupNumber: Number(m.groupNumber) > 0 ? Number(m.groupNumber) : null,
+            });
+        }
+        const playerRows = await sql`SELECT id FROM players WHERE id = ANY(${[...playerIds]}::uuid[]) AND workspace_id = ${req.workspaceId} AND COALESCE(is_deleted, FALSE) = FALSE`;
+        if (playerRows.length !== playerIds.size) {
+            return res.status(400).json({ code: 'PLAYER_NOT_FOUND', message: 'Uno o più giocatori non sono disponibili' });
+        }
+
+        const queries = [];
+        const removedIds = [...storedIds].filter(id => !seenIds.has(id));
+        for (const id of removedIds) {
+            queries.push(sql`DELETE FROM matches WHERE id = ${id} AND tournament_id = ${tournamentId} AND workspace_id = ${req.workspaceId}`);
+        }
+        for (const m of normalized) {
+            if (m.existing) {
+                queries.push(sql`
+                    UPDATE matches SET team1_p1_id = ${m.team1[0]}, team1_p2_id = ${m.team1[1]}, team2_p1_id = ${m.team2[0]}, team2_p2_id = ${m.team2[1]},
+                        sets = ${JSON.stringify(m.sets)}::jsonb, winner = ${m.winner}, phase = ${m.phase}, round_number = ${m.roundNumber}, group_number = ${m.groupNumber}
+                    WHERE id = ${m.id} AND tournament_id = ${tournamentId} AND workspace_id = ${req.workspaceId}
+                `);
+            } else {
+                queries.push(sql`
+                    INSERT INTO matches (id, date, team1_p1_id, team1_p2_id, team2_p1_id, team2_p2_id, sets, winner, tournament_id, workspace_id, round_number, group_number, phase)
+                    VALUES (${m.id}, ${m.date}, ${m.team1[0]}, ${m.team1[1]}, ${m.team2[0]}, ${m.team2[1]}, ${JSON.stringify(m.sets)}::jsonb, ${m.winner}, ${tournamentId}, ${req.workspaceId}, ${m.roundNumber}, ${m.groupNumber}, ${m.phase})
+                `);
+            }
+        }
+        if (playoffsCustomized !== undefined) {
+            queries.push(sql`UPDATE tournaments SET playoffs_customized = ${Boolean(playoffsCustomized)} WHERE id = ${tournamentId} AND workspace_id = ${req.workspaceId}`);
+        }
+        await sql.transaction(queries);
+
+        logger.info('Torneo Personale: avanzamento salvato', { tournamentId, matches: normalized.length, removed: removedIds.length });
+        res.json({
+            message: 'Avanzamento salvato',
+            matches: normalized.map(m => ({ clientId: m.clientId, id: m.id })),
+            removed: removedIds.length,
+        });
+    } catch (error) {
+        logger.error('Failed to save custom tournament progress', error);
+        res.status(500).json({ message: 'Failed to save custom tournament progress', error: error.message });
     }
 });
 

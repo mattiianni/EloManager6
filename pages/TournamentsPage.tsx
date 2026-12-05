@@ -22,6 +22,7 @@ import { MATCH_OUTCOME, outcomeErrorMessage, validateMatchOutcome } from '../uti
 import { showHIGAlert } from '../utils/higDialogService.ts';
 import { buildTournamentStats } from './StatistichePage.tsx';
 import { printTournamentDay, processBeatTheBoxData } from '../services/tournamentPrintDispatcher.ts';
+import { classifyTournamentGroup, TournamentSection } from '../utils/tournamentArchive.ts';
 
 type Page = 'Ranking' | 'Players' | 'Matches' | 'Draw' | 'Tournaments' | 'TeamSummary';
 
@@ -131,10 +132,15 @@ const TournamentsPage: React.FC<TournamentsPageProps> = ({
     tournamentToExpand,
     clearTournamentToExpand
 }) => {
-    const { tournaments, matches, players, deleteTournament, deleteTournamentSeries, getPlayerById, updateTournament, updateTournamentSeriesName, loading, eloHistory, getTeamTournamentConfig, getTeamTournamentTeams, getTeamTournamentFixtures, getTeamTournamentMatchdayByTournamentDayId, getTeamTournamentMatchdays, updateTournamentMatches, completeTournament } = usePadelStore();
+    const { tournaments, matches, players, deleteTournament, deleteTournamentSeries, getPlayerById, updateTournament, updateTournamentSeriesName, loading, eloHistory, getTeamTournamentConfig, getTeamTournamentTeams, getTeamTournamentFixtures, getTeamTournamentMatchdayByTournamentDayId, getTeamTournamentMatchdays, updateTournamentMatches, completeTournament, setTournamentLifecycle } = usePadelStore();
     
     // State for Single Match Edit Modal
     const [selectedSingleMatch, setSelectedSingleMatch] = useState<Match | null>(null);
+    // Tornei Archiviati / Chiusi: sezioni chiuse di default, popup "Chiudi Torneo"
+    const [showArchived, setShowArchived] = useState(false);
+    const [showClosed, setShowClosed] = useState(false);
+    const [showActive, setShowActive] = useState(true);
+    const [closeAlert, setCloseAlert] = useState<{ isOpen: boolean; dayIds: string[]; name: string; isBusy: boolean }>({ isOpen: false, dayIds: [], name: '', isBusy: false });
     const [singleMatchSets, setSingleMatchSets] = useState<{ team1: number; team2: number }[]>([{ team1: 0, team2: 0 }]);
     const [isSingleMatchModalOpen, setIsSingleMatchModalOpen] = useState(false);
     const [isSavingSingleMatch, setIsSavingSingleMatch] = useState(false);
@@ -587,6 +593,39 @@ const TournamentsPage: React.FC<TournamentsPageProps> = ({
         return dateB - dateA;
     });
 
+    // Sezioni: Attivi, Archiviati (nessuna partita da oltre 2 mesi o archiviati a mano), Chiusi (per sempre)
+    const groupSectionById = useMemo(() => {
+        const today = new Date();
+        const result: Record<string, TournamentSection> = {};
+        Object.entries(tournamentsByGroupId).forEach(([groupId, days]) => {
+            result[groupId] = classifyTournamentGroup(days as Tournament[], matches, today);
+        });
+        return result;
+    }, [tournamentsByGroupId, matches]);
+    const archivedGroupIds = sortedGroupIds.filter(id => groupSectionById[id] === 'archived');
+    const closedGroupIds = sortedGroupIds.filter(id => groupSectionById[id] === 'closed');
+    const ACTIVE_HEADER = '__section_active__';
+    const ARCHIVED_HEADER = '__section_archived__';
+    const CLOSED_HEADER = '__section_closed__';
+    const renderedGroupIds = [
+        ACTIVE_HEADER,
+        ...(showActive ? sortedGroupIds.filter(id => groupSectionById[id] === 'active') : []),
+        ...(archivedGroupIds.length > 0 ? [ARCHIVED_HEADER, ...(showArchived ? archivedGroupIds : [])] : []),
+        ...(closedGroupIds.length > 0 ? [CLOSED_HEADER, ...(showClosed ? closedGroupIds : [])] : []),
+    ];
+
+    const handleConfirmLifecycle = async (state: 'archived' | 'closed') => {
+        if (!closeAlert.dayIds.length) return;
+        setCloseAlert(prev => ({ ...prev, isBusy: true }));
+        try {
+            await setTournamentLifecycle(closeAlert.dayIds, state);
+            setCloseAlert({ isOpen: false, dayIds: [], name: '', isBusy: false });
+        } catch (error: any) {
+            setCloseAlert(prev => ({ ...prev, isBusy: false }));
+            showHIGAlert(error?.message || 'Operazione non riuscita. Riprova.');
+        }
+    };
+
     return (
         <>
             <div className="mb-6">
@@ -612,12 +651,43 @@ const TournamentsPage: React.FC<TournamentsPageProps> = ({
                     <TournamentsSkeleton />
                 ) : sortedGroupIds.length > 0 ? (
                     <>
-                    <div className="px-3 md:px-4 pt-3 mb-4">
-                        <h2 className="text-[1.62rem] font-black leading-none tracking-tight text-sky-500 dark:text-sky-300 sm:text-[1.78rem] md:text-[2.25rem]">Tornei Attivi</h2>
-                    </div>
-                    {sortedGroupIds.map(groupId => {
+                    {renderedGroupIds.map(groupId => {
+                        if (groupId === ACTIVE_HEADER || groupId === ARCHIVED_HEADER || groupId === CLOSED_HEADER) {
+                            // Intestazioni di sezione: stesso stile di "Tornei Attivi"; Attivi aperta di default, Archiviati e Chiusi chiuse
+                            const section = groupId === ACTIVE_HEADER
+                                ? { title: 'Tornei Attivi', isOpen: showActive, toggle: () => setShowActive(v => !v) }
+                                : groupId === ARCHIVED_HEADER
+                                    ? { title: 'Tornei Archiviati', isOpen: showArchived, toggle: () => setShowArchived(v => !v) }
+                                    : { title: 'Tornei Chiusi', isOpen: showClosed, toggle: () => setShowClosed(v => !v) };
+                            return (
+                                <div key={groupId} className={`px-3 md:px-4 mb-4 ${groupId === ACTIVE_HEADER ? 'pt-3' : 'pt-20'}`}>
+                                    <button
+                                        type="button"
+                                        onClick={section.toggle}
+                                        className="flex items-center gap-3 text-left"
+                                        aria-expanded={section.isOpen}
+                                    >
+                                        <ChevronDownIcon className={`h-6 w-6 text-sky-500 transition-transform dark:text-sky-300 ${section.isOpen ? 'rotate-180' : ''}`} />
+                                        <h2 className={`font-black leading-none tracking-tight text-sky-500 dark:text-sky-300 ${groupId === ACTIVE_HEADER ? 'text-[1.62rem] sm:text-[1.78rem] md:text-[2.25rem]' : 'text-[1.3rem] sm:text-[1.42rem] md:text-[1.75rem]'}`}>{section.title}</h2>
+                                    </button>
+                                </div>
+                            );
+                        }
                         const tournamentDays = tournamentsByGroupId[groupId];
+                        // Torneo chiuso: solo consultazione e stampa (niente modifica, eliminazione, nuove giornate o risultati)
+                        const isClosedGroup = groupSectionById[groupId] === 'closed';
+                        const openCloseAlert = () => setCloseAlert({ isOpen: true, dayIds: tournamentDays.map(d => d.id), name: groupLabelById[groupId] || groupId, isBusy: false });
+                        const closeTournamentPill = isClosedGroup ? null : (
+                            <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); openCloseAlert(); }}
+                                className="inline-flex flex-shrink-0 items-center whitespace-nowrap rounded-full bg-orange-500 px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-orange-600"
+                            >
+                                Chiudi Torneo
+                            </button>
+                        );
                         const displayName = groupLabelById[groupId] || groupId;
+                        const isSingleDayGroup = tournamentDays.length === 1 && !tournamentDays[0]?.giornataName;
                         const isExpanded = expandedNames.has(groupId);
                         const groupRepresentsTeamTournament = tournamentDays[0]?.type === TournamentType.TorneoASquadre;
                         const teamTournamentRoot = groupRepresentsTeamTournament
@@ -689,7 +759,7 @@ const TournamentsPage: React.FC<TournamentsPageProps> = ({
                                                     + Completa Configurazione
                                                 </Button>
                                                 <div className="flex items-center gap-2">
-                                                    <Button
+                                                    {!isClosedGroup && (<Button
                                                         size="sm"
                                                         variant="secondary"
                                                         onClick={(e) => {
@@ -700,7 +770,7 @@ const TournamentsPage: React.FC<TournamentsPageProps> = ({
                                                         aria-label="Modifica torneo a squadre"
                                                     >
                                                         <PencilIcon />
-                                                    </Button>
+                                                    </Button>)}
                                                     <Button
                                                         size="sm"
                                                         variant="secondary"
@@ -713,7 +783,7 @@ const TournamentsPage: React.FC<TournamentsPageProps> = ({
                                                     >
                                                         <PrintIcon />
                                                     </Button>
-                                                    <Button
+                                                    {!isClosedGroup && (<Button
                                                         size="sm"
                                                         variant="danger"
                                                         onClick={(e) => {
@@ -724,12 +794,12 @@ const TournamentsPage: React.FC<TournamentsPageProps> = ({
                                                         aria-label="Elimina torneo a squadre"
                                                     >
                                                         <TrashIcon />
-                                                    </Button>
+                                                    </Button>)}
                                                 </div>
                                             </div>
                                         ) : (
                                             <div className="flex items-center gap-2 ml-4">
-                                                <Button
+                                                {(!isClosedGroup || (groupRepresentsTeamTournament && isTeamTournamentCompleted)) && (<Button
                                                     size="sm"
                                                     variant={groupRepresentsTeamTournament && isTeamTournamentCompleted ? 'secondary' : 'success'}
                                                     onClick={(e) => {
@@ -763,7 +833,7 @@ const TournamentsPage: React.FC<TournamentsPageProps> = ({
                                                         : (groupRepresentsTeamTournament && hasActivePlayoffStage
                                                             ? (isEliminationDirect ? '+ Aggiungi Partita' : '+ Inserisci Finali')
                                                             : '+ Inserisci Giornata')}
-                                                </Button>
+                                                </Button>)}
                                             </div>
                                         )}
                                     </div>
@@ -779,7 +849,8 @@ const TournamentsPage: React.FC<TournamentsPageProps> = ({
                                                             Gestione torneo
                                                         </span>
                                                         <div className="flex flex-shrink-0 items-center gap-1">
-                                                            <Button
+                                                            {closeTournamentPill}
+                                                            {!isClosedGroup && (<Button
                                                                 size="sm"
                                                                 variant="secondary"
                                                                 onClick={() => {
@@ -789,9 +860,9 @@ const TournamentsPage: React.FC<TournamentsPageProps> = ({
                                                                 aria-label="Modifica torneo a squadre"
                                                             >
                                                                 <PencilIcon />
-                                                            </Button>
+                                                            </Button>)}
                                                             <Button size="sm" variant="secondary" onClick={() => handlePrint(teamTournamentRoot)} aria-label="Stampa torneo a squadre" className={`${tournamentActionButtonOnDarkClass} !p-1.25 sm:!p-1.5`}><PrintIcon /></Button>
-                                                            <Button size="sm" variant="danger" onClick={() => handleDelete(teamTournamentRoot.id)} className={`${tournamentActionButtonClass} !p-1.25 sm:!p-1.5`} aria-label="Elimina torneo a squadre"><TrashIcon /></Button>
+                                                            {!isClosedGroup && (<Button size="sm" variant="danger" onClick={() => handleDelete(teamTournamentRoot.id)} className={`${tournamentActionButtonClass} !p-1.25 sm:!p-1.5`} aria-label="Elimina torneo a squadre"><TrashIcon /></Button>)}
                                                         </div>
                                                     </div>
                                                     <p className="text-sm text-app-soft dark:text-white/80">
@@ -877,13 +948,13 @@ const TournamentsPage: React.FC<TournamentsPageProps> = ({
                                                                             </div>
                                                                             <div className="flex flex-shrink-0 justify-self-end self-start gap-1.5">
                                                                                 {canOpen ? (
-                                                                                    <Button
+                                                                                    isClosedGroup ? null : (<Button
                                                                                         size="sm"
                                                                                         onClick={() => onNavigateToTeamTournamentMatchdayResults?.(f.tournamentDayId!)}
                                                                                         className="!px-2.5 !py-1.25 !text-[11px] sm:!px-3 sm:!py-1.5 sm:!text-xs"
                                                                                     >
                                                                                         Inserisci risultati
-                                                                                    </Button>
+                                                                                    </Button>)
                                                                                 ) : f.status === 'completed' ? (
                                                                                     <span
                                                                                         className={`inline-flex items-center rounded-md border px-2.5 py-0.75 text-[11px] font-bold sm:px-3 sm:py-1 sm:text-xs ${
@@ -895,14 +966,14 @@ const TournamentsPage: React.FC<TournamentsPageProps> = ({
                                                                                         Completata
                                                                                     </span>
                                                                                 ) : (
-                                                                                    <Button
+                                                                                    isClosedGroup ? null : (<Button
                                                                                         size="sm"
                                                                                         onClick={() => onNavigateToTeamTournamentFixture?.(teamTournamentRootId, f.id)}
                                                                                         disabled={!ready}
                                                                                         className="!px-2.5 !py-1.25 !text-[11px] sm:!px-3 sm:!py-1.5 sm:!text-xs disabled:!border-slate-200/45 disabled:!bg-slate-100/80 disabled:!text-slate-500 dark:text-slate-400 dark:disabled:!border-white/10 dark:disabled:!bg-white/15 dark:disabled:!text-white/50"
                                                                                     >
                                                                                         + Aggiungi partita
-                                                                                    </Button>
+                                                                                    </Button>)
                                                                                 )}
                                                                             </div>
                                                                         </div>
@@ -915,17 +986,23 @@ const TournamentsPage: React.FC<TournamentsPageProps> = ({
                                             </div>
                                         )}
 
-                                        {(!groupRepresentsTeamTournament && (tournamentDays.length > 1 || !!tournamentDays[0].giornataName)) && (
+                                        {!groupRepresentsTeamTournament && (
                                             <div className="rounded-[20px] border border-slate-200/80 bg-slate-50/80 p-3 shadow-sm dark:border-white/10 dark:bg-slate-800/60 dark:text-white sm:p-4">
                                                 <div className="flex items-start justify-between gap-2 sm:items-center sm:gap-3">
                                                     <span className={teamTournamentInfoPillClass}>
                                                         Gestione torneo
                                                     </span>
                                                     <div className="flex flex-shrink-0 items-center gap-1">
-                                                        <Button
+                                                        {closeTournamentPill}
+                                                        {!isClosedGroup && (<Button
                                                             size="sm"
                                                             variant="secondary"
                                                             onClick={() => {
+                                                                // Torneo di una sola giornata: si modifica quella giornata (non per nome, che potrebbe toccare altri tornei)
+                                                                if (isSingleDayGroup) {
+                                                                    handleEdit(tournamentDays[0]);
+                                                                    return;
+                                                                }
                                                                 setSeriesEditOldName(displayName);
                                                                 setSeriesEditNewName(displayName);
                                                                 setSeriesEditModalOpen(true);
@@ -934,9 +1011,9 @@ const TournamentsPage: React.FC<TournamentsPageProps> = ({
                                                             aria-label="Modifica Serie"
                                                         >
                                                             <PencilIcon />
-                                                        </Button>
+                                                        </Button>)}
                                                         <Button size="sm" variant="secondary" onClick={() => handlePrintSeries(visibleTournamentDays)} aria-label="Stampa statistiche torneo" className={`${tournamentActionButtonOnDarkClass} !p-1.25 sm:!p-1.5`}><PrintIcon /></Button>
-                                                        <Button size="sm" variant="danger" onClick={() => setDeleteAlert({ isOpen: true, type: 'series', idOrName: displayName })} className={`${tournamentActionButtonClass} !p-1.25 sm:!p-1.5`} aria-label="Elimina Serie"><TrashIcon /></Button>
+                                                        {!isClosedGroup && (<Button size="sm" variant="danger" onClick={() => (isSingleDayGroup ? handleDelete(tournamentDays[0].id) : setDeleteAlert({ isOpen: true, type: 'series', idOrName: displayName }))} className={`${tournamentActionButtonClass} !p-1.25 sm:!p-1.5`} aria-label="Elimina Serie"><TrashIcon /></Button>)}
                                                     </div>
                                                 </div>
                                             </div>
@@ -1025,16 +1102,16 @@ const TournamentsPage: React.FC<TournamentsPageProps> = ({
                                                                         </span>
                                                                     ) : null}
                                                                     {day.status === 'scheduled' && day.type !== TournamentType.EliminazioneDiretta && (
-                                                                        <button
+                                                                        isClosedGroup ? null : (<button
                                                                             onClick={() => onNavigateToTeamTournamentMatchdayResults?.(day.id)}
                                                                             className="inline-flex items-center px-3 py-1.5 text-xs font-medium bg-orange-700 hover:bg-orange-800 text-white rounded-full transition-colors cursor-pointer"
                                                                         >
                                                                             In Corso - Inserisci Risultati
-                                                                        </button>
+                                                                        </button>)
                                                                     )}
                                                                 </div>
                                                                 <div className="flex flex-shrink-0 items-center gap-1.5">
-                                                                    <Button
+                                                                    {!isClosedGroup && (<Button
                                                                         size="sm"
                                                                         variant="secondary"
                                                                         onClick={() => {
@@ -1050,9 +1127,9 @@ const TournamentsPage: React.FC<TournamentsPageProps> = ({
                                                                         aria-label="Modifica Torneo"
                                                                     >
                                                                         <PencilIcon />
-                                                                    </Button>
+                                                                    </Button>)}
                                                                     <Button size="sm" variant="secondary" onClick={() => handlePrint(day)} className={tournamentActionButtonClass} aria-label="Stampa Riepilogo"><PrintIcon /></Button>
-                                                                    <Button size="sm" variant="danger" onClick={() => handleDelete(day.id)} className={tournamentActionButtonClass} aria-label="Elimina Torneo"><TrashIcon /></Button>
+                                                                    {!isClosedGroup && (<Button size="sm" variant="danger" onClick={() => handleDelete(day.id)} className={tournamentActionButtonClass} aria-label="Elimina Torneo"><TrashIcon /></Button>)}
                                                                 </div>
                                                             </div>
                                                             {/* EXPANDED MATCHES */}
@@ -1162,7 +1239,7 @@ const TournamentsPage: React.FC<TournamentsPageProps> = ({
                                                                             Giornata {normalTournamentDayOrder.get(day.id)} di {normalTournamentTotalDays}
                                                                         </span>
                                                                         {day.status === 'scheduled' && (
-                                                                            <button
+                                                                            isClosedGroup ? null : (<button
                                                                                 onClick={() => {
                                                                                     if (!expandedMatchdays.has(day.id)) {
                                                                                         toggleExpandedMatchday(day.id);
@@ -1176,11 +1253,11 @@ const TournamentsPage: React.FC<TournamentsPageProps> = ({
                                                                                 className="inline-flex items-center px-3 py-1.5 text-xs font-medium bg-orange-700 hover:bg-orange-800 text-white rounded-full transition-colors cursor-pointer"
                                                                             >
                                                                                 In Corso - Inserisci Risultati
-                                                                            </button>
+                                                                            </button>)
                                                                         )}
                                                                     </div>
                                                                     <div className="flex flex-shrink-0 items-center gap-1.5">
-                                                                        <Button
+                                                                        {!isClosedGroup && (<Button
                                                                             size="sm"
                                                                             variant="secondary"
                                                                             onClick={() => {
@@ -1196,9 +1273,9 @@ const TournamentsPage: React.FC<TournamentsPageProps> = ({
                                                                             aria-label="Modifica Torneo"
                                                                         >
                                                                             <PencilIcon />
-                                                                        </Button>
+                                                                        </Button>)}
                                                                         <Button size="sm" variant="secondary" onClick={() => handlePrint(day)} className={tournamentActionButtonClass} aria-label="Stampa Riepilogo"><PrintIcon /></Button>
-                                                                        <Button size="sm" variant="danger" onClick={() => handleDelete(day.id)} className={tournamentActionButtonClass} aria-label="Elimina Torneo"><TrashIcon /></Button>
+                                                                        {!isClosedGroup && (<Button size="sm" variant="danger" onClick={() => handleDelete(day.id)} className={tournamentActionButtonClass} aria-label="Elimina Torneo"><TrashIcon /></Button>)}
                                                                     </div>
                                                                 </div>
                                                             ) : null}
@@ -1301,7 +1378,7 @@ const TournamentsPage: React.FC<TournamentsPageProps> = ({
                                                                                                         return (
                                                                                                             <div 
                                                                                                                 key={idx} 
-                                                                                                                onClick={() => handleOpenSingleMatchModal(m)}
+                                                                                                                onClick={() => { if (!isClosedGroup) handleOpenSingleMatchModal(m); }}
                                                                                                                 title="Clicca per inserire o modificare il risultato"
                                                                                                                 className={`rounded-xl p-3 sm:p-4 flex flex-col gap-2 shadow-sm cursor-pointer transition-all active:scale-[0.99] ${
                                                                                                                     isCompleted
@@ -1461,7 +1538,7 @@ const TournamentsPage: React.FC<TournamentsPageProps> = ({
                                                                                         return (
                                                                                             <div 
                                                                                                 key={m.id || idx} 
-                                                                                                onClick={() => handleOpenSingleMatchModal(m)}
+                                                                                                onClick={() => { if (!isClosedGroup) handleOpenSingleMatchModal(m); }}
                                                                                                 title="Clicca per inserire o modificare il risultato"
                                                                                                 className={`rounded-xl p-3 sm:p-4 flex flex-col gap-2 shadow-sm cursor-pointer transition-all active:scale-[0.99] ${
                                                                                                     isCompleted
@@ -1543,7 +1620,7 @@ const TournamentsPage: React.FC<TournamentsPageProps> = ({
                                                     )}
                                                     {day.status === 'scheduled' && !(day.type === TournamentType.TorneoASquadre && day.giornataName) && !(normalTournamentTotalDays > 1 && normalTournamentDayOrder.has(day.id)) && (
                                                         <div className="mt-3 flex items-center justify-between gap-3">
-                                                            <button
+                                                            {!isClosedGroup && (<button
                                                                 onClick={() => {
                                                                     if (!expandedMatchdays.has(day.id)) {
                                                                         toggleExpandedMatchday(day.id);
@@ -1557,9 +1634,9 @@ const TournamentsPage: React.FC<TournamentsPageProps> = ({
                                                                 className="inline-flex items-center px-3 py-1.5 text-xs font-medium bg-orange-700 hover:bg-orange-800 text-white rounded-full transition-colors cursor-pointer"
                                                             >
                                                                 In Corso - Inserisci Risultati
-                                                            </button>
+                                                            </button>)}
                                                             <div className="flex flex-shrink-0 items-center gap-1.5">
-                                                                <Button
+                                                                {!isClosedGroup && (<Button
                                                                     size="sm"
                                                                     variant="secondary"
                                                                     onClick={() => {
@@ -1575,15 +1652,15 @@ const TournamentsPage: React.FC<TournamentsPageProps> = ({
                                                                     aria-label="Modifica Torneo"
                                                                 >
                                                                     <PencilIcon />
-                                                                </Button>
+                                                                </Button>)}
                                                                 <Button size="sm" variant="secondary" onClick={() => handlePrint(day)} className={tournamentActionButtonClass} aria-label="Stampa Riepilogo"><PrintIcon /></Button>
-                                                                <Button size="sm" variant="danger" onClick={() => handleDelete(day.id)} className={tournamentActionButtonClass} aria-label="Elimina Torneo"><TrashIcon /></Button>
+                                                                {!isClosedGroup && (<Button size="sm" variant="danger" onClick={() => handleDelete(day.id)} className={tournamentActionButtonClass} aria-label="Elimina Torneo"><TrashIcon /></Button>)}
                                                             </div>
                                                         </div>
                                                     )}
                                                 </div>
                                                 <div className={`flex w-full flex-wrap justify-end gap-2 sm:w-auto sm:flex-nowrap sm:justify-start ${hasInlineActionRow ? 'hidden' : ''}`}>
-                                                    <Button
+                                                    {!isClosedGroup && (<Button
                                                         size="sm"
                                                         variant="secondary"
                                                         onClick={() => {
@@ -1599,9 +1676,9 @@ const TournamentsPage: React.FC<TournamentsPageProps> = ({
                                                         aria-label="Modifica Torneo"
                                                     >
                                                         <PencilIcon />
-                                                    </Button>
+                                                    </Button>)}
                                                     <Button size="sm" variant="secondary" onClick={() => handlePrint(day)} className={tournamentActionButtonClass} aria-label="Stampa Riepilogo"><PrintIcon /></Button>
-                                                    <Button size="sm" variant="danger" onClick={() => handleDelete(day.id)} className={tournamentActionButtonClass} aria-label="Elimina Torneo"><TrashIcon /></Button>
+                                                    {!isClosedGroup && (<Button size="sm" variant="danger" onClick={() => handleDelete(day.id)} className={tournamentActionButtonClass} aria-label="Elimina Torneo"><TrashIcon /></Button>)}
                                                 </div>
                                             </div>
                                         )})}
@@ -1710,6 +1787,19 @@ const TournamentsPage: React.FC<TournamentsPageProps> = ({
                         style: "cancel",
                         onPress: () => setDeleteAlert({ isOpen: false, type: null, idOrName: null, isDeleting: false, progressPercent: 0, loadingText: '' })
                     }
+                ]}
+            />
+            <HIGAlert
+                isOpen={closeAlert.isOpen}
+                title="Chiudi Torneo"
+                message="Vuoi archiviare il torneo, per riprenderlo successivamente, oppure vuoi chiudere il torneo definitivamente?"
+                isLoading={closeAlert.isBusy}
+                loadingText="Salvataggio in corso..."
+                primaryButtonsRow
+                actions={[
+                    { label: "Archivia", style: "default", onPress: () => handleConfirmLifecycle('archived') },
+                    { label: "Chiudi", style: "destructive", onPress: () => handleConfirmLifecycle('closed') },
+                    { label: "Annulla", style: "cancel", onPress: () => setCloseAlert({ isOpen: false, dayIds: [], name: '', isBusy: false }) }
                 ]}
             />
             {isSingleMatchModalOpen && selectedSingleMatch && Array.isArray(selectedSingleMatch.team1) && Array.isArray(selectedSingleMatch.team2) && (() => {

@@ -204,7 +204,7 @@ paragraph("Dopo aver salvato una giornata, la vedrai comparire sotto il riquadro
 callout({
   title: 'Cosa vedi in Tornei',
   accent: colors.blue,
-  text: "Nel riquadro “Gestione torneo” trovi: tipo torneo, circolo e la riga “Partite completate: X su Y”. Ogni giornata mostra data e la pill “Giornata X di Y” accanto alla data (non accanto al nome delle squadre, per evitare problemi con nomi lunghi).",
+  text: "Nel riquadro “Gestione torneo” trovi: tipo torneo, circolo e la riga “Partite completate: X su Y”. Ogni giornata mostra data e la pill “Giornata X di Y” accanto alla data (non accanto al nome delle squadre, per evitare problemi con nomi lunghi). Con la pill arancione “Chiudi Torneo” puoi archiviare il torneo (torna tra gli Attivi con una nuova giornata) o chiuderlo definitivamente; senza partite da oltre 2 mesi va da solo tra i “Tornei Archiviati”.",
 });
 
 sectionHeading('5) Stampe PDF');

@@ -111,6 +111,17 @@ export function evaluateSessionRequest(req, ctx) {
         return completed ? readOnly() : allow();
     }
 
+    // Torneo Personale in corso: le partite esistenti devono essere della giornata, i giocatori pure
+    if (method === 'PUT' && path === '/api/tournaments/custom-progress') {
+        if (isTeamDay || !sameId(body.tournamentId, tid)) return forbid();
+        const list = Array.isArray(body.matches) ? body.matches : null;
+        if (!list || list.length === 0) return forbid();
+        for (const cm of list) {
+            if (!cm || !teamPlayersAllowed(cm.team1, playerIds) || !teamPlayersAllowed(cm.team2, playerIds)) return forbid();
+        }
+        return completed ? readOnly() : allow();
+    }
+
     if (method === 'PUT' && path === '/api/tournaments/complete') {
         if (isTeamDay || !sameId(body.tournamentId, tid)) return forbid();
         return completed ? readOnly() : allow();

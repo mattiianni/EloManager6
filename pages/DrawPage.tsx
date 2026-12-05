@@ -222,11 +222,16 @@ const DrawPage: React.FC<DrawPageProps> = ({
     const filteredSortedPlayers = sortedPlayers.filter(p => 
         `${p.name} ${p.surname}`.toLowerCase().includes(searchTerm.toLowerCase())
     );
+    // Tornei Chiusi: non si riaprono, quindi niente nuove giornate
+    const closedSeriesNames = new Set(
+        tournaments.filter(t => t.lifecycleState === 'closed').map(t => t.giornataName || t.name)
+    );
     const existingTournamentSeriesNames = Array.from(
         new Set(
             tournaments
                 .filter(t => !t.giornataName && t.type !== TournamentType.TorneoASquadre)
                 .map(t => t.name)
+                .filter(name => !closedSeriesNames.has(name))
         )
     ).sort((a, b) => a.localeCompare(b));
     

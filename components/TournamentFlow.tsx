@@ -405,7 +405,9 @@ const TournamentFlow: React.FC<TournamentFlowProps> = ({ pairs, onFinish, presel
  const existingTournamentNames = useMemo(() => {
  // Solo tornei senza giornataName (tornei"serie", non giornate)
  const tournamentSeries = tournaments.filter(t => !t.giornataName && t.type !== TournamentType.TorneoASquadre);
- return Array.from(new Set(tournamentSeries.map(t => t.name)));
+ // Tornei Chiusi: non si riaprono, quindi niente nuove giornate
+ const closedSeriesNames = new Set(tournaments.filter(t => t.lifecycleState === 'closed').map(t => t.giornataName || t.name));
+ return Array.from(new Set(tournamentSeries.map(t => t.name))).filter(name => !closedSeriesNames.has(name));
  }, [tournaments]);
 
  // Helper function to determine if current tournament is Round Robin + Finali

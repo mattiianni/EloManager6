@@ -100,6 +100,7 @@ export interface Tournament {
     numCampi?: number;
     num_campi?: number;
     playoffsCustomized?: boolean; // Se la fase finale è stata modificata manualmente (bypass)
+    lifecycleState?: 'archived' | 'closed' | null; // "Chiudi Torneo": archiviato a mano o chiuso per sempre (null = automatico)
     playoffs_customized?: boolean;
 }
 

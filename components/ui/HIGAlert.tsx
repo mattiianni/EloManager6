@@ -15,6 +15,8 @@ export interface HIGAlertProps {
   isLoading?: boolean;
   loadingText?: string;
   progressPercent?: number;
+  /** Azioni non "cancel" affiancate su una riga come pulsanti pieni (Annulla resta sotto). Default: elenco iOS. */
+  primaryButtonsRow?: boolean;
 }
 
 export const HIGAlert: React.FC<HIGAlertProps> = ({ 
@@ -24,7 +26,8 @@ export const HIGAlert: React.FC<HIGAlertProps> = ({
   actions, 
   isLoading = false,
   loadingText = "Eliminazione in corso...",
-  progressPercent = 0
+  progressPercent = 0,
+  primaryButtonsRow = false
 }) => {
   const [shouldRender, setShouldRender] = useState(isOpen);
   const [isAnimating, setIsAnimating] = useState(false);
@@ -218,6 +221,43 @@ export const HIGAlert: React.FC<HIGAlertProps> = ({
               />
             </div>
             <span className="text-xs text-gray-500 font-mono">{Math.round(progressPercent)}% completato</span>
+          </div>
+        ) : primaryButtonsRow ? (
+          <div style={{ display: 'flex', flexDirection: 'column', width: '100%' }}>
+            <div style={{ display: 'flex', gap: '10px', padding: '4px 16px 16px' }}>
+              {sortedActions.filter(a => a.style !== 'cancel').map((action, index) => (
+                <button
+                  key={index}
+                  type="button"
+                  onClick={action.onPress}
+                  className={`flex-1 rounded-xl px-3 py-3 text-[16px] font-bold text-white shadow-sm transition-colors ${action.style === 'destructive' ? 'bg-red-600 hover:bg-red-700' : 'bg-sky-600 hover:bg-sky-700'}`}
+                  style={{ fontFamily: "'Manrope', sans-serif" }}
+                >
+                  {action.label}
+                </button>
+              ))}
+            </div>
+            {sortedActions.filter(a => a.style === 'cancel').map((action, index) => (
+              <button
+                key={`cancel-${index}`}
+                type="button"
+                onClick={action.onPress}
+                className="hig-alert-button"
+                style={{
+                  width: '100%',
+                  minHeight: '48px',
+                  font: "600 16px/22px 'Manrope', sans-serif",
+                  color: 'var(--ios-systemBlue)',
+                  background: 'transparent',
+                  border: 'none',
+                  borderTop: '0.5px solid var(--ios-separator)',
+                  cursor: 'pointer',
+                  padding: '12px 16px',
+                }}
+              >
+                {action.label}
+              </button>
+            ))}
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', width: '100%' }}>

@@ -113,3 +113,16 @@ describe('collectTournamentPlayerIds', () => {
         expect(collectTournamentPlayerIds({ matches: [] }).size).toBe(0);
     });
 });
+
+describe('evaluateSessionRequest — Torneo Personale in corso (custom-progress)', () => {
+    const body = (over = {}) => ({ tournamentId: TID, matches: [{ id: M1, team1: ['p1', 'p2'], team2: ['p3', 'p4'] }], ...over });
+    it('consentito sulla giornata con i suoi giocatori', () => {
+        expect(ev('PUT', '/api/tournaments/custom-progress', body()).allowed).toBe(true);
+    });
+    it('negato su altra giornata, senza partite o con giocatori esterni; sola lettura se completata', () => {
+        expect(ev('PUT', '/api/tournaments/custom-progress', body({ tournamentId: OTHER })).allowed).toBe(false);
+        expect(ev('PUT', '/api/tournaments/custom-progress', body({ matches: [] })).allowed).toBe(false);
+        expect(ev('PUT', '/api/tournaments/custom-progress', body({ matches: [{ team1: ['p1', 'x9'], team2: ['p3', 'p4'] }] })).allowed).toBe(false);
+        expect((ev('PUT', '/api/tournaments/custom-progress', body(), ctx({ isCompleted: true })) as any).code).toBe(SESSION_CODES.READ_ONLY);
+    });
+});

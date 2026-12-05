@@ -31,6 +31,8 @@ import {
   generateSemifinalsFromQuarterfinals,
   qualifyingPerGroup,
   seedQualifiers,
+  rebuildCustomTournamentFromMatches,
+  resolveCustomResumeStep,
 } from '../utils/customTournamentFlowLogic.ts';
 
 export type { CustomBoxData, BoxStandingItem };
@@ -44,6 +46,8 @@ interface CustomTournamentFlowProps {
   clubName: string;
   tournamentName: string;
   giornataName?: string;
+  /** Ripresa di un torneo salvato "in corso": si riparte dalle sue partite e i salvataggi aggiornano quel torneo. */
+  resumeTournament?: { id: string; matches: Match[]; playoffsCustomized?: boolean };
 }
 
 type CustomTournamentStep = 'boxes' | 'quarters' | 'semifinals' | 'finals' | 'results';
@@ -57,8 +61,9 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
   clubName,
   tournamentName,
   giornataName,
+  resumeTournament,
 }) => {
-  const { addMultipleMatches, getPlayerById } = usePadelStore();
+  const { addMultipleMatches, getPlayerById, saveCustomTournamentProgress, completeTournament } = usePadelStore();
 
   const isSingles = (config?.playerMode || 'singles') === 'singles';
   const phases = config?.phases || ['box', 'semifinali', 'finali'];
@@ -80,11 +85,17 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
     ? 'Americano'
     : 'Torneo Personale';
 
-  const [step, setStep] = useState<CustomTournamentStep>('boxes');
-  const [boxesData, setBoxesData] = useState<CustomBoxData[]>([]);
-  const [quarterfinalMatches, setQuarterfinalMatches] = useState<Match[]>([]);
-  const [semifinalMatches, setSemifinalMatches] = useState<Match[]>([]);
-  const [finalMatches, setFinalMatches] = useState<Match[]>([]);
+  // Ripresa: fase iniziale e fasi finali ricostruite una sola volta dalle partite salvate
+  const [resumeData] = useState(() => resumeTournament
+    ? rebuildCustomTournamentFromMatches(resumeTournament.matches, getPlayerById, isSingles, numCampi)
+    : null);
+  // Torneo già salvato (ripresa o dopo il primo "Salva Torneo in corso"): i salvataggi successivi lo aggiornano
+  const [savedTournamentId, setSavedTournamentId] = useState<string | null>(resumeTournament?.id || null);
+  const [step, setStep] = useState<CustomTournamentStep>(() => (resumeData ? resolveCustomResumeStep(resumeData) : 'boxes'));
+  const [boxesData, setBoxesData] = useState<CustomBoxData[]>(() => resumeData?.boxes || []);
+  const [quarterfinalMatches, setQuarterfinalMatches] = useState<Match[]>(() => resumeData?.quarterfinalMatches || []);
+  const [semifinalMatches, setSemifinalMatches] = useState<Match[]>(() => resumeData?.semifinalMatches || []);
+  const [finalMatches, setFinalMatches] = useState<Match[]>(() => resumeData?.finalMatches || []);
   const [showQualifiersModal, setShowQualifiersModal] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSavingCalendar, setIsSavingCalendar] = useState(false);
@@ -95,7 +106,7 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
   const [draftQuarterfinalMatches, setDraftQuarterfinalMatches] = useState<Match[]>([]);
   const [isBypassingFinals, setIsBypassingFinals] = useState(false);
   const [draftFinalMatches, setDraftFinalMatches] = useState<Match[]>([]);
-  const [isCustomizedPlayoffs, setIsCustomizedPlayoffs] = useState(false);
+  const [isCustomizedPlayoffs, setIsCustomizedPlayoffs] = useState(!!resumeTournament?.playoffsCustomized);
 
   const allTournamentPlayers = useMemo(() => {
     const map = new Map<string, Player>();
@@ -148,6 +159,8 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
 
   // Initial distribution into boxes or unified Americano
   useEffect(() => {
+    // Ripresa: i box sono quelli salvati, non si ridistribuisce nessuno
+    if (resumeData) return;
     if (isSingles) {
       const uniquePlayerMap = new Map<string, Player>();
       pairs.flatMap(p => [p[0], p[1]]).filter((p): p is Player => Boolean(p)).forEach(p => {
@@ -177,7 +190,7 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
       const initialBoxes = distributePairsIntoBoxes(pairs, numCampi, tournamentDate);
       setBoxesData(initialBoxes);
     }
-  }, [pairs, isSingles, isAmericanoMode, isGroupMode, hasReturnLeg, numCampi, tournamentDate, tournamentStartingElos]);
+  }, [resumeData, pairs, isSingles, isAmericanoMode, isGroupMode, hasReturnLeg, numCampi, tournamentDate, tournamentStartingElos]);
 
   // Update match score helper
   const handleScoreChange = (
@@ -360,45 +373,76 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
     });
   };
 
+  // Tutte le partite del flusso, nell'ordine delle fasi
+  const collectAllMatches = (): Match[] => [
+    ...boxesData.flatMap(b => b.matches),
+    ...quarterfinalMatches,
+    ...semifinalMatches,
+    ...finalMatches,
+  ];
+
+  // Torneo già salvato: allinea le sue partite a quelle del flusso (nessun nuovo torneo) e
+  // sostituisce gli id provvisori con quelli salvati, così il salvataggio seguente aggiorna le stesse partite.
+  const saveProgressToExisting = async (tournamentId: string) => {
+    const list = collectAllMatches().map(m => ({
+      id: m.id,
+      date: tournamentDate,
+      team1: m.team1,
+      team2: m.team2,
+      sets: m.sets && m.sets.length > 0 ? m.sets : [{ team1: 0, team2: 0 }],
+      phase: m.phase,
+      roundNumber: m.roundNumber,
+      groupNumber: m.groupNumber,
+    }));
+    const saved = await saveCustomTournamentProgress(tournamentId, list, isCustomizedPlayoffs);
+    const idMap = new Map<string, string>();
+    saved.forEach(x => { if (x.clientId && x.clientId !== x.id) idMap.set(x.clientId, x.id); });
+    if (idMap.size === 0) return;
+    const remap = (arr: Match[]) => arr.map(m => (idMap.has(m.id) ? { ...m, id: idMap.get(m.id)! } : m));
+    setBoxesData(prev => prev.map(b => ({ ...b, matches: remap(b.matches) })));
+    setQuarterfinalMatches(prev => remap(prev));
+    setSemifinalMatches(prev => remap(prev));
+    setFinalMatches(prev => remap(prev));
+  };
+
   // Salva Calendario (status: 'scheduled') o Torneo in corso
   const handleSaveCalendar = async (exitOnSuccess = true) => {
     if (isSavingCalendar) return;
     setIsSavingCalendar(true);
 
     try {
-      const boxMatches = boxesData.flatMap(b => b.matches);
-      const allMatchesList: Omit<Match, 'id'>[] = [
-        ...boxMatches,
-        ...quarterfinalMatches,
-        ...semifinalMatches,
-        ...finalMatches,
-      ].map(m => ({
-        date: tournamentDate,
-        team1: m.team1,
-        team2: m.team2,
-        sets: m.sets || [{ team1: 0, team2: 0 }],
-        winner: m.winner || null,
-        phase: m.phase,
-        groupNumber: m.groupNumber,
-        courtNumber: m.courtNumber,
-        roundNumber: m.roundNumber,
-      }));
+      if (savedTournamentId) {
+        await saveProgressToExisting(savedTournamentId);
+      } else {
+        const allMatchesList: Omit<Match, 'id'>[] = collectAllMatches().map(m => ({
+          date: tournamentDate,
+          team1: m.team1,
+          team2: m.team2,
+          sets: m.sets || [{ team1: 0, team2: 0 }],
+          winner: m.winner || null,
+          phase: m.phase,
+          groupNumber: m.groupNumber,
+          courtNumber: m.courtNumber,
+          roundNumber: m.roundNumber,
+        }));
 
-      const tournamentData: Omit<Tournament, 'id'> = {
-        name: tournamentName,
-        type: effectiveTournamentType,
-        date: tournamentDate,
-        club: clubName,
-        matchIds: [],
-        status: 'scheduled',
-        giornataName: giornataName || undefined,
-        customFlowConfig: config,
-        playerMode: config?.playerMode,
-        numCampi: config?.numCampi,
-        playoffsCustomized: isCustomizedPlayoffs,
-      };
+        const tournamentData: Omit<Tournament, 'id'> = {
+          name: tournamentName,
+          type: effectiveTournamentType,
+          date: tournamentDate,
+          club: clubName,
+          matchIds: [],
+          status: 'scheduled',
+          giornataName: giornataName || undefined,
+          customFlowConfig: config,
+          playerMode: config?.playerMode,
+          numCampi: config?.numCampi,
+          playoffsCustomized: isCustomizedPlayoffs,
+        };
 
-      await addMultipleMatches(allMatchesList, tournamentData);
+        const newId = await addMultipleMatches(allMatchesList, tournamentData);
+        if (newId) setSavedTournamentId(newId);
+      }
       showHIGAlert('Dati del torneo salvati con successo!');
       if (exitOnSuccess) {
         onFinish();
@@ -431,39 +475,39 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
     setIsSubmitting(true);
 
     try {
-      const boxMatches = boxesData.flatMap(b => b.matches);
-      const allMatchesList: Omit<Match, 'id'>[] = [
-        ...boxMatches,
-        ...quarterfinalMatches,
-        ...semifinalMatches,
-        ...finalMatches,
-      ].map(m => ({
-        date: tournamentDate,
-        team1: m.team1,
-        team2: m.team2,
-        sets: m.sets,
-        winner: m.winner,
-        phase: m.phase,
-        groupNumber: m.groupNumber,
-        courtNumber: m.courtNumber,
-        roundNumber: m.roundNumber,
-      }));
+      if (savedTournamentId) {
+        // Torneo già salvato "in corso": si aggiornano le sue partite e lo si conclude (calcolo ELO), senza crearne un altro
+        await saveProgressToExisting(savedTournamentId);
+        await completeTournament(savedTournamentId);
+      } else {
+        const allMatchesList: Omit<Match, 'id'>[] = collectAllMatches().map(m => ({
+          date: tournamentDate,
+          team1: m.team1,
+          team2: m.team2,
+          sets: m.sets,
+          winner: m.winner,
+          phase: m.phase,
+          groupNumber: m.groupNumber,
+          courtNumber: m.courtNumber,
+          roundNumber: m.roundNumber,
+        }));
 
-      const tournamentData: Omit<Tournament, 'id'> = {
-        name: tournamentName,
-        type: effectiveTournamentType,
-        date: tournamentDate,
-        club: clubName,
-        matchIds: [],
-        status: 'completed',
-        giornataName: giornataName || undefined,
-        customFlowConfig: config,
-        playerMode: config?.playerMode,
-        numCampi: config?.numCampi,
-        playoffsCustomized: isCustomizedPlayoffs,
-      };
+        const tournamentData: Omit<Tournament, 'id'> = {
+          name: tournamentName,
+          type: effectiveTournamentType,
+          date: tournamentDate,
+          club: clubName,
+          matchIds: [],
+          status: 'completed',
+          giornataName: giornataName || undefined,
+          customFlowConfig: config,
+          playerMode: config?.playerMode,
+          numCampi: config?.numCampi,
+          playoffsCustomized: isCustomizedPlayoffs,
+        };
 
-      await addMultipleMatches(allMatchesList, tournamentData);
+        await addMultipleMatches(allMatchesList, tournamentData);
+      }
       setStep('results');
     } catch (e: any) {
       console.error('Error completing tournament:', e);

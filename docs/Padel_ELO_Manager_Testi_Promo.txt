@@ -1,6 +1,6 @@
 ================================================================
-PADEL ELO MANAGER v6.14.2 - TESTI PROMOZIONALI
-Versione Documento: 6.14.2 (Mese: Dic 2026)
+PADEL ELO MANAGER v6.15.0 - TESTI PROMOZIONALI
+Versione Documento: 6.15.0 (Mese: Dic 2026)
 
 ================================================================
 1. MESSAGGIO WHATSAPP (versione completa per circoli / gestori)
@@ -19,6 +19,7 @@ Cosa fa concretamente:
 - *Resoconti chiari e classifiche spettacolari*: basta fogli volanti. I giocatori ricevono resoconti chiari, classifiche ordinate e statistiche evolute (win rate, compagni frequenti, rivali storici, streak di vittorie e premi simbolici come MVP, Cecchino o Giant Killer).
 - *Classifica ELO con corrispondenza Playtomic*: il sistema assegna a ogni giocatore un rating ELO basato sui risultati delle partite in coppia, convertito direttamente nel livello Playtomic equivalente. Finalmente tutti capiscono subito quanto valgono e vedono la propria crescita nel tempo.
 - *Hype e fidelizzazione*: è proprio questo il punto forte. Avere una classifica bella da guardare e statistiche chiare crea quella sana competizione che fa parlare i giocatori nei giorni successivi e li spinge a prenotare e giocare di più.
+- *Archivio dei tornei*: i tornei fermi da oltre 2 mesi passano da soli tra gli Archiviati e tornano attivi con una nuova giornata; quelli finiti si chiudono e restano consultabili e stampabili.
 - *PDF pronti in un click*: tabelloni, calendari, classifiche e schede partita vuote per il campo, pronti da appendere in bacheca o condividere nei gruppi WhatsApp.
 - *Zero installazione*: funziona direttamente nel browser da qualsiasi dispositivo (cellulare, tablet o PC), con tutti i dati salvati al sicuro in cloud.
 

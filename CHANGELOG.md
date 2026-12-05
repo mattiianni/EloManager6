@@ -17,8 +17,27 @@ Aggiunte dopo i problemi delle release 6.12.4-6.12.10 (stampa iOS rotta, Torneo 
 9. **Regola Mandatory Coerenza Grafica e di Stile delle Stampe**:
    - Ogni nuova implementazione o aggiornamento delle stampe deve avere tassativamente le caratteristiche di quelle già esistenti. Tutte le stampe dell'applicazione devono essere perfettamente coerenti tra di loro, senza inventare nuovi stili o varianti non autorizzate. Il riferimento assoluto di stile per layout, intestazioni, tabelle, colori, bordi, font e footer è la stampa **"Beat the Box"**.
 
-## Non ancora rilasciato
+## 6.15.0 — 2026-12-05
 ### Aggiunto
+- **Tornei Archiviati e Tornei Chiusi** (richiesta di Mattia Ianniello del 05/12/2026). In `Tornei`, sotto
+  **Tornei Attivi** (aperta di default) ci sono **Tornei Archiviati** e **Tornei Chiusi**, chiuse di default; le tre
+  intestazioni hanno lo stesso stile e la freccetta.
+  - Un torneo (anche in corso, anche a squadre) senza partite da **oltre 2 mesi** va da solo negli Archiviati; si apre
+    e funziona come gli altri, e con una nuova giornata torna da solo negli Attivi.
+  - La riga **Gestione torneo** ora c'è per ogni torneo (anche di una sola giornata), con la pill arancione
+    **Chiudi Torneo** prima di Modifica: `[Chiudi Torneo] [Modifica] [Stampa] [Cancella]`. Apre il popup
+    "Vuoi archiviare il torneo, per riprenderlo successivamente, oppure vuoi chiudere il torneo definitivamente?"
+    con **Archivia** e **Chiudi** affiancati e **Annulla** sotto.
+  - **Archivia**: il torneo va negli Archiviati anche se recente, finché non gli si aggiunge una giornata.
+  - **Chiudi**: definitivo, non si riapre mai; resta solo consultazione e stampa (niente modifica, cancella,
+    risultati, "+ Inserisci Giornata"; il "Riepilogo" del Torneo a Squadre resta). Non compare tra i tornei di
+    "Nuova Giornata" né in `Risultati`. Il server rifiuta di riaprirlo e di salvare una giornata o un torneo nuovo con
+    lo stesso nome di un torneo chiuso (`TOURNAMENT_CLOSED`).
+  - Una nuova giornata riattiva un torneo archiviato a mano anche se ha una data passata.
+  - Torneo di una sola giornata: Modifica e Cancella di "Gestione torneo" agiscono su quel torneo (non per nome,
+    che poteva toccare giornate omonime di altre serie).
+  - DB: colonna `tournaments.lifecycle_state` (migrazione automatica); endpoint `PUT /api/tournaments/lifecycle`
+    (negato alla sessione breve). Logica pura in `utils/tournamentArchive.ts`, test in `utils/tournamentArchive.test.ts`.
 - **Torneo Personale: Girone Italiano, TorneOtto, Ritorno e Quarti di Finale ora si giocano davvero.** Prima il
   costruttore li accettava e le guide li elencavano, ma il torneo li ignorava e giocava sempre Box → Semifinali →
   Finali (es. 4 coppie su 2 campi con "Girone": 2 box da 2 coppie). Ora, su richiesta esplicita di Mattia Ianniello
@@ -48,6 +67,22 @@ Aggiunte dopo i problemi delle release 6.12.4-6.12.10 (stampa iOS rotta, Torneo 
   tornati indietro, "Salva Torneo in corso" salvava ancora quarti/semifinali/finali generati prima (con le vecchie
   squadre). Ora un risultato cambiato annulla le fasi successive, che si rigenerano con "Procedi"; tornare indietro
   solo per guardare non cancella nulla.
+- **Torneo Personale salvato a metà: si riprende da "In Corso".** Prima si apriva solo la correzione dei risultati e
+  non si poteva passare alla fase successiva. Ora si riapre il flusso del torneo dal punto salvato (girone/box, quarti,
+  semifinali o finali, con Andata/Ritorno e campi), con "Procedi" e "Completa Torneo" (ELO calcolato alla fine).
+  Logica pura `rebuildCustomTournamentFromMatches` / `resolveCustomResumeStep` in `utils/customTournamentFlowLogic.ts`.
+- **Torneo Personale: niente più torneo doppio.** "Salva Torneo in corso" e poi un secondo salvataggio o "Completa
+  Torneo" (restando nella pagina) creavano ogni volta un nuovo torneo. Ora dopo il primo salvataggio si aggiorna lo
+  stesso torneo: nuovo endpoint transazionale `PUT /api/tournaments/custom-progress` (aggiorna le partite esistenti,
+  aggiunge le nuove anche senza risultato, elimina le fasi superate), consentito anche alla sessione breve sulla sua
+  giornata (`utils/sessionScope.js`).
+- **Stampa da Tornei di un Torneo Personale singoli con Americano o Box da 5**: le partite uscivano come finali
+  (raggruppamento Beat the Box, che riconosce solo box da 4). Ora fase iniziale e fasi finali ricostruite dalla fase
+  salvata; i Box da 4 e i tornei vecchi senza fase salvata si stampano come prima (confronto con l'archivio 6.14.2).
+- **Stampa da Tornei, configurazioni vecchie con la fase iniziale non in testa**: l'intestazione diceva "Box"; ora
+  la fase iniziale viene portata in testa solo per la stampa (`normalizeCustomConfigForPrint`), dati salvati invariati.
+- **Torneo Personale in corso: semifinali e quarti nell'ordine di tabellone** anche prima della finale (ripresa e
+  stampa): prima seguivano l'ordine del DB e Semifinale 1 e 2 potevano scambiarsi.
 
 ## 6.14.2 — 2026-12-05
 ### Modificato

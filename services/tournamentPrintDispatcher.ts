@@ -8,7 +8,7 @@ import { calculateAllBoxStandings, createFinalsMatches, groupMatchesByPlayerSets
 import { Tournament, TournamentType, Match, Player, TournamentStandingEntry, TeamTournamentConfig, TeamTournamentFixture, TeamTournamentTeam, TeamTournamentMatchday } from '../types.ts';
 import { getTournamentDisplayName } from '../utils/tournamentLabels.ts';
 import { showHIGAlert } from '../utils/higDialogService.ts';
-import { buildCustomPairsPrintData, orderPlayoffBracket, orderQuartersBySeeds, seedQualifiers } from '../utils/customTournamentFlowLogic.ts';
+import { buildCustomPairsPrintData, rebuildCustomTournamentFromMatches, normalizeCustomConfigForPrint } from '../utils/customTournamentFlowLogic.ts';
 
 export interface PrintDeps {
     matches: Match[];
@@ -469,50 +469,30 @@ export const printTournamentDay = async (tournament: Tournament, deps: PrintDeps
     // Handle Torneo Personale (Custom Tournament)
     if (tournament.type === TournamentType.TorneoPersonale) {
         const hasAnyResults = tournamentMatches.some(m => m.winner || (m.sets && m.sets.some(s => Number(s.team1 || 0) > 0 || Number(s.team2 || 0) > 0)));
-        const customConfig: any = (tournament as any).customFlowConfig || {
+        // La stampa legge la prima fase per l'intestazione: nelle configurazioni salvate prima della regola
+        // "fase iniziale per prima" la si porta in testa (solo per la stampa, i dati salvati non cambiano).
+        const customConfig: any = normalizeCustomConfigForPrint((tournament as any).customFlowConfig || {
             phases: ['box', 'finali'],
             playerMode: (tournament as any).playerMode || 'pairs',
             numCampi: (tournament as any).numCampi || 1,
-        };
+        });
 
-        // Coppie fisse (Girone, TorneOtto, Box a coppie): fase iniziale e fasi finali ricostruite dalla fase salvata.
-        // Singoli: come prima (raggruppamento Beat the Box); i Quarti sono tenuti a parte, non tra le finali.
+        // Coppie fisse (Girone, TorneOtto, Box a coppie) e singoli dei tornei nuovi (Box da 4 o 5, Americano, Quarti):
+        // fase iniziale e fasi finali ricostruite dalla fase salvata. I singoli già stampati bene dal raggruppamento
+        // Beat the Box (Box da 4 senza Quarti, tornei vecchi senza fase salvata) restano come prima.
         const isPairsMode = (customConfig?.playerMode || (tournament as any).playerMode) === 'pairs';
-        const quarterfinalsSingles = isPairsMode ? [] : tournamentMatches.filter(m => m.phase === 'quarterfinal');
-        // Singoli con Quarti (tornei nuovi, fasi sempre salvate): i box si ricostruiscono solo dalle partite di
-        // fase iniziale (una semifinale tra i 4 giocatori di un box non deve finire nel box) e le fasi finali si
-        // prendono dalla fase salvata, senza rigenerare semifinali "a runtime" dalla classifica dei box.
-        const knockoutPhases = new Set(['quarterfinal', 'semifinal', 'final_1_2', 'final_3_4']);
-        const singlesData = isPairsMode
-            ? null
-            : quarterfinalsSingles.length > 0
-                ? {
-                    ...processBeatTheBoxData(tournamentMatches.filter(m => !knockoutPhases.has(String(m.phase || ''))), getPlayerById as any),
-                    semifinalMatches: tournamentMatches.filter(m => m.phase === 'semifinal'),
-                    finalMatches: tournamentMatches
-                        .filter(m => m.phase === 'final_1_2' || m.phase === 'final_3_4')
-                        .sort((a, b) => (a.phase === 'final_1_2' ? 0 : 1) - (b.phase === 'final_1_2' ? 0 : 1)),
-                }
-                : processBeatTheBoxData(tournamentMatches, getPlayerById as any, tournament);
-        const singlesBracket = singlesData && quarterfinalsSingles.length > 0
-            ? orderPlayoffBracket(quarterfinalsSingles, singlesData.semifinalMatches, singlesData.finalMatches)
-            : null;
+        const knockoutPhases = new Set(['quarterfinal', 'semifinal', 'final_1_2', 'final_3_4', 'finalina', 'consolation', 'consolation_final']);
+        const useLegacySingles = !isPairsMode && (() => {
+            if (tournamentMatches.some(m => !m.phase || m.phase === 'ordinary')) return true;
+            if (tournamentMatches.some(m => m.phase === 'quarterfinal')) return false;
+            const legacyBoxIds = new Set(Array.from(groupMatchesByPlayerSets(tournamentMatches).boxes.values()).flat().map(m => m.id));
+            return tournamentMatches.every(m => knockoutPhases.has(String(m.phase)) ? !legacyBoxIds.has(m.id) : legacyBoxIds.has(m.id));
+        })();
         const { boxes, boxStandings, semifinalMatches, finalMatches, individualStandings, quarterfinalMatches } = isPairsMode
             ? buildCustomPairsPrintData(tournamentMatches, getPlayerById as any)
-            : {
-                ...singlesData!,
-                semifinalMatches: singlesBracket ? singlesBracket.semifinals : singlesData!.semifinalMatches,
-                quarterfinalMatches: !singlesBracket
-                    ? quarterfinalsSingles
-                    : singlesBracket.quartersOrdered
-                        ? singlesBracket.quarterfinals
-                        : orderQuartersBySeeds(quarterfinalsSingles, seedQualifiers(Object.fromEntries(
-                            (singlesData!.boxStandings || []).map((b: any) => [b.boxNumber, (b.standings || []).map((st: any) => ({
-                                id: st.player?.id, displayName: '', points: st.points, gamesWon: st.gamesWon,
-                                gamesLost: st.gamesLost, diff: st.gameDifference, rank: st.rank,
-                            }))])
-                        )).map(x => x.id)),
-            };
+            : useLegacySingles
+                ? { ...processBeatTheBoxData(tournamentMatches, getPlayerById as any, tournament), quarterfinalMatches: [] as Match[] }
+                : rebuildCustomTournamentFromMatches(tournamentMatches, getPlayerById as any, true);
 
         if (!hasAnyResults) {
             printCustomTournamentBlank(

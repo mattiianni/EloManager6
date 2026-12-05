@@ -138,7 +138,7 @@ bullet('Multi Giornata', 'Torneo a coppie su più tappe, con classifica cumulati
 bullet('Torneo a Squadre', 'Sfide tra squadre numerate.');
 bullet('Torneo Singolo', 'Evento a coppie o a giocatori singoli in un solo appuntamento, con scelta anticipata del formato.');
 bullet('Nuova Giornata', 'Aggancia una nuova giornata a un torneo già attivo.');
-bullet('Crea Torneo Personale', 'Componi il torneo con il drag and drop scegliendo le fasi: Box, Americano, Gironi, TorneOtto, Quarti, Semifinali e Finali.');
+bullet('Crea Torneo Personale', 'Componi il torneo con il drag and drop: una fase iniziale (Box, Americano, Girone Italiano o TorneOtto), l\'eventuale Ritorno, poi Quarti, Semifinali e Finali. Se lo salvi a metà, lo riprendi da "In Corso" dal punto in cui eri.');
 paragraph('In qualsiasi momento puoi premere "← Torna indietro" per tornare alla schermata iniziale. Su smartphone il pulsante per proseguire è fissato in basso.');
 paragraph('In alto puoi scegliere tra Coppie Fisse e Giocatori Singoli:');
 bullet('Coppie Fisse', 'Selezioni i partecipanti, scegli come formare le coppie e confermi.');
@@ -190,6 +190,7 @@ sectionHeader('8. Classifiche e Statistiche');
 bullet('Classifiche', 'Classifica globale del circolo con podio, filtro per serie di tornei, soglia di presenze (i giocatori sotto la soglia sono mostrati in fondo), andamento dell\'ELO e stampa della classifica e del grafico ELO.');
 bullet('Statistiche', 'Filtro per serie di tornei, migliori giocatori, premi, serie di vittorie, sorprese (upset) e picco ELO. La forma recente è indicata con V (vittoria) e P (persa). Per i tornei a squadre c\'è una sezione dedicata e il PDF delle statistiche è separato dal report del torneo.');
 bullet('Tornei', 'Vedi le serie raggruppate, apri i risultati, stampi il torneo, ne modifichi data, nome e circolo, lo elimini oppure inserisci una nuova giornata in una serie esistente.');
+bullet('Tornei Attivi, Archiviati e Chiusi', 'Tre sezioni con la freccetta: Attivi (aperta), Archiviati e Chiusi (chiuse). Un torneo senza partite da oltre 2 mesi passa da solo negli Archiviati e torna tra gli Attivi con una nuova giornata. Nel blocco "Gestione torneo" la pill arancione "Chiudi Torneo" chiede se archiviare il torneo (per riprenderlo più avanti) o chiuderlo definitivamente: un torneo chiuso si può solo consultare e stampare.');
 
 // 9. ELO
 sectionHeader('9. Come funziona l\'ELO');

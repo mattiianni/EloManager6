@@ -2,6 +2,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { Player, Match, Tournament, EloHistoryEntry, FieldPosition, SetScore, TeamTournamentConfig, TeamTournamentTeam, TeamTournamentPlayerEntry, TeamTournamentMatchday, TeamTournamentSubMatch, TeamTournamentPlayerStatsRow, TeamTournamentFixture } from '../types.ts';
 import { getAuthToken } from './useAuth.tsx';
+import { showHIGAlert } from '../utils/higDialogService.ts';
 
 interface PadelStore {
     players: Player[];
@@ -24,6 +25,8 @@ interface PadelStore {
     cascadeResetTournament: (tournamentId: string, phaseMatchIds: string[], skipRefresh?: boolean) => Promise<void>;
     completeTournament: (tournamentId: string) => Promise<void>;
     createMexicanTournament: (matches: Omit<Match, 'tournamentId'>[], tournament: Omit<Tournament, 'id'>) => Promise<{ tournamentId: string; matches: Array<{ id: string; roundNumber: number | null; groupNumber: number | null }> }>;
+    setTournamentLifecycle: (tournamentIds: string[], state: 'archived' | 'closed') => Promise<void>;
+    saveCustomTournamentProgress: (tournamentId: string, matches: Array<Pick<Match, 'id' | 'date' | 'team1' | 'team2' | 'sets' | 'phase' | 'roundNumber' | 'groupNumber'>>, playoffsCustomized?: boolean) => Promise<Array<{ clientId: string | null; id: string }>>;
     saveMexicanProgress: (tournamentId: string, updates: Array<{ matchId: string; sets: SetScore[] }>, newMatches: Array<Pick<Match, 'id' | 'date' | 'team1' | 'team2' | 'roundNumber' | 'sets'> & { groupNumber?: number }>) => Promise<Array<{ clientId: string | null; id: string }>>;
     addTournament: (tournament: Omit<Tournament, 'id'>) => Promise<Tournament>;
     createTeamTournament: (payload: {
@@ -235,6 +238,10 @@ export const PadelStoreProvider: React.FC<{ children: React.ReactNode; bootstrap
                 return saved?.tournamentId;
             } catch (error) {
                 console.error('Failed to add multiple matches:', error);
+                // Torneo Chiuso con lo stesso nome: i flussi mostrano un errore generico, qui si spiega il motivo
+                if (error instanceof Error && error.message.includes('chiuso definitivamente')) {
+                    showHIGAlert(error.message, { title: 'Torneo chiuso' });
+                }
                 throw error;
             } finally {
                 bulkSaveInFlightRef.current.delete(signature);
@@ -442,6 +449,23 @@ export const PadelStoreProvider: React.FC<{ children: React.ReactNode; bootstrap
         return data.created || [];
     };
 
+    const setTournamentLifecycle = async (tournamentIds: string[], state: 'archived' | 'closed') => {
+        await apiRequest('/api/tournaments/lifecycle', {
+            method: 'PUT',
+            body: JSON.stringify({ tournamentIds, state }),
+        });
+        await fetchData();
+    };
+
+    const saveCustomTournamentProgress = async (tournamentId: string, matchList: Array<Pick<Match, 'id' | 'date' | 'team1' | 'team2' | 'sets' | 'phase' | 'roundNumber' | 'groupNumber'>>, playoffsCustomized?: boolean) => {
+        const data = await apiRequest<{ matches: Array<{ clientId: string | null; id: string }> }>('/api/tournaments/custom-progress', {
+            method: 'PUT',
+            body: JSON.stringify({ tournamentId, matches: matchList, playoffsCustomized }),
+        });
+        await fetchData();
+        return data.matches || [];
+    };
+
     const completeTournament = async (tournamentId: string): Promise<void> => {
         await apiRequest(`/api/tournaments/complete`, {
             method: 'PUT',
@@ -505,6 +529,8 @@ export const PadelStoreProvider: React.FC<{ children: React.ReactNode; bootstrap
             fetchEventEloHistory,
             createMexicanTournament,
             saveMexicanProgress,
+            saveCustomTournamentProgress,
+            setTournamentLifecycle,
             getPlayerById
         }}>
             {children}

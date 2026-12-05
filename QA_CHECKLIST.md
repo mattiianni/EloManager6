@@ -22,6 +22,11 @@ Eseguire ogni formato in stato `scheduled` e `completed`:
   2-7, 3-6; pareggio nei quarti rifiutato); TorneOtto + Finali (6 partite); Box singoli 16 giocatori / 4 campi + Quarti.
   Costruttore: fase iniziale non in testa, Ritorno non dopo il girone, Quarti senza Semifinali → errore. Stampa da
   Tornei (coppie e singoli): girone/box, quarti, semifinali e finali in ordine di tabellone, nessuna "Finalina" in più.
+- Torneo Personale ripresa (dal 05/12/2026): "Salva Torneo in corso" due volte e poi "Completa Torneo" → un solo torneo;
+  da "In Corso" si riapre dal punto salvato (girone a metà, semifinali con un risultato, quarti dell'Americano singoli)
+  con Semifinale 1/2 e Quarti 1-4 nello stesso ordine, poi "Procedi" fino a "Completa Torneo" con ELO. Stampa da Tornei:
+  Americano singoli 16 giocatori + Quarti (60 partite nella fase Americano), Box singoli 5+4, Box singoli 4+4 con finali
+  (come prima), configurazione vecchia "semifinali, girone, finali" → intestazione "Girone all'italiana".
   Torna indietro dalle Semifinali al Girone, cambia un risultato, "Salva Torneo in corso": salvate solo le partite del
   girone; torna ai Quarti senza cambiare nulla e "Procedi": punteggi dei quarti conservati.
 - Round Robin + Finali: numero pari e dispari di coppie; solo girone, finale, semifinali; andata/ritorno.
@@ -123,6 +128,20 @@ Regola: ogni formato mostra la sua etichetta standard (Americano, Beat the Box, 
    "Esci" dalla sessione torna all'app admin.
 10. Audit Log: voci di creazione, revoca, ingresso (codice/link) e completamento.
 11. Dopo il deploy su Vercel: più login dallo stesso circolo non bloccano tutti gli utenti (limite per IP reale).
+
+## Tornei Archiviati e Tornei Chiusi (da provare dall'utente)
+- Tornei: "Tornei Attivi" aperta, "Tornei Archiviati" e "Tornei Chiusi" chiuse; stesse dimensioni, colore e freccetta.
+- Un torneo con l'ultima partita di oltre 2 mesi fa (anche "In Corso") è negli Archiviati; esattamente 2 mesi fa è
+  ancora tra gli Attivi (test `utils/tournamentArchive.test.ts`).
+- Torneo di una sola giornata: c'è la riga "Gestione torneo" con [Chiudi Torneo] [Modifica] [Stampa] [Cancella].
+- Chiudi Torneo → Archivia: va negli Archiviati; "+ Inserisci Giornata" con data di oggi → torna negli Attivi.
+- Chiudi Torneo → Chiudi: va nei Chiusi; solo Stampa, nessuna matita/cestino/"In Corso"/"+ Inserisci Giornata",
+  la card partita non si apre; non compare in "Nuova Giornata"; Annulla non cambia nulla.
+- Torneo a Squadre: stessa regola dei 2 mesi e stessa pill nella sua "Gestione torneo"; chiuso e completato: il
+  pulsante "Riepilogo" resta.
+- Torneo chiuso: non compare in `Risultati`; creare un torneo nuovo con lo stesso nome → avviso "chiuso
+  definitivamente: usa un altro nome".
+- Archiviato a mano + nuova giornata con data passata → torna negli Attivi.
 
 ## Difetti corretti dopo l'analisi (da provare dall'utente)
 - Beat the Box 8 persone, semifinali giocate e chiusura, poi ripresa da Risultati: le finali devono avere

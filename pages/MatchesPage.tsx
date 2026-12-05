@@ -31,10 +31,12 @@ import {
 } from '../services/beatTheBoxService.ts';
 import { TournamentRegistry } from '../formats/registry.ts';
 import MexicanTournamentFlow from '../components/MexicanTournamentFlow.tsx';
+import CustomTournamentFlow from '../components/CustomTournamentFlow.tsx';
 import { PlayoffBypassHeader } from '../components/ui/PlayoffBypassHeader.tsx';
 import { PlayoffMatchCard } from '../components/ui/PlayoffMatchCard.tsx';
 import { getAssignedPlayerIdsInPhase, getPlayoffPhaseTeamsError } from '../utils/playoffBypass.ts';
 import { planPhaseSave, applySavedIds } from '../utils/phaseSave.ts';
+import { isInClosedGroup } from '../utils/tournamentArchive.ts';
 import { applyServerEloDeltas, serverDeltasForEvent } from '../utils/serverEloDeltas.ts';
 
 // Helper: build fetch headers with auth token
@@ -296,6 +298,8 @@ const MatchesPage: React.FC<MatchesPageProps> = ({ tournamentToOpen, setTourname
  const [expandedItems, setExpandedItems] = useState<Set<string>>(new Set());
  const [editingTournament, setEditingTournament] = useState<Tournament | null>(null);
  const [mexicanResume, setMexicanResume] = useState<Tournament | null>(null);
+ // Torneo Personale "in corso": si riapre il suo flusso dal punto salvato (fase successiva compresa)
+ const [customResume, setCustomResume] = useState<Tournament | null>(null);
  const [editScores, setEditScores] = useState<Record<string, SetScore[]>>({});
  const [deleteAlert, setDeleteAlert] = useState<{
      isOpen: boolean;
@@ -824,6 +828,10 @@ const calculateGironiStandings = (allMatches: Match[]): any[] => {
 
  // Smart open handler: detects multi-phase tournament state and resumes from the right point
  const handleOpenTournament = async (tournament: Tournament) => {
+ if (isInClosedGroup(tournament, tournaments)) {
+ showHIGAlert('Il torneo è chiuso definitivamente: si può solo consultare e stampare dalla pagina Tornei.');
+ return;
+ }
  resetAllFlowStates();
  if (tournament.type === TournamentType.TorneoASquadre) {
  const isTeamMatchday =
@@ -845,6 +853,12 @@ const calculateGironiStandings = (allMatches: Match[]): any[] => {
     // Torneo Messicano "in corso": riprende dal turno corrente con "Procedi" / "Concludi Torneo"
     if (tournament.type === TournamentType.Mexican && tournament.status === 'scheduled') {
         setMexicanResume(tournament);
+        return;
+    }
+
+    // Torneo Personale "in corso": riprende dalla fase salvata con "Procedi" / "Completa Torneo"
+    if (tournament.type === TournamentType.TorneoPersonale && tournament.status === 'scheduled' && tournamentMatches.length > 0) {
+        setCustomResume(tournament);
         return;
     }
 
@@ -2486,6 +2500,8 @@ const calculateGironiStandings = (allMatches: Match[]): any[] => {
  const tournamentsByName: { [key: string]: Tournament[] } = {};
  tournaments
  .filter(t => {
+ // Tornei Chiusi: solo consultazione e stampa dalla pagina Tornei, non si riaprono da Risultati
+ if (isInClosedGroup(t, tournaments)) return false;
  if (t.status === 'completed') return true;
 
  // Team tournaments in progress should be handled from their dedicated pages,
@@ -2516,6 +2532,46 @@ const calculateGironiStandings = (allMatches: Match[]): any[] => {
 
 
  // Torneo Messicano in corso: il flusso sostituisce il contenuto della pagina (header e tab bar restano)
+ if (customResume) {
+     const resumeMatches = matches.filter(m => m.tournamentId === customResume.id);
+     const resumeConfig = customResume.customFlowConfig || {
+         phases: ['box', 'finali'],
+         playerMode: customResume.playerMode || 'pairs',
+         numCampi: customResume.numCampi || 1,
+     };
+     // Coppie (o giocatori, nei singoli) delle partite salvate: servono solo per l'ELO di partenza
+     const pairMap = new Map<string, [Player, Player]>();
+     resumeMatches.forEach(m => [m.team1, m.team2].forEach(team => {
+         const a = getPlayerById(team[0]);
+         const b = getPlayerById(team[1]);
+         if (a && b) pairMap.set([...team].sort().join('-'), [a, b]);
+     }));
+     const closeCustomResume = () => {
+         setCustomResume(null);
+         fetchData();
+         if (typeof setActivePage === 'function') setActivePage('Tournaments');
+     };
+     return (
+         <div className="space-y-3" aria-label="Torneo Personale in corso">
+             <div className="mx-auto max-w-3xl">
+                 <Button variant="secondary" onClick={closeCustomResume}>Chiudi</Button>
+             </div>
+             <CustomTournamentFlow
+                 key={customResume.id}
+                 pairs={Array.from(pairMap.values())}
+                 config={resumeConfig}
+                 tournamentType={TournamentType.TorneoPersonale}
+                 onFinish={closeCustomResume}
+                 tournamentDate={String(customResume.date || '').slice(0, 10)}
+                 clubName={customResume.club}
+                 tournamentName={customResume.name}
+                 giornataName={customResume.giornataName || undefined}
+                 resumeTournament={{ id: customResume.id, matches: resumeMatches, playoffsCustomized: customResume.playoffsCustomized }}
+             />
+         </div>
+     );
+ }
+
  if (mexicanResume) {
      const resumeMatches = matches
          .filter(m => m.tournamentId === mexicanResume.id)

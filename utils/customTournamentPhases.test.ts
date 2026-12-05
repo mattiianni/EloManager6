@@ -16,6 +16,11 @@ import {
   generateFinalsMatchesFromSemifinals,
   orderPlayoffBracket,
   orderQuartersBySeeds,
+  rebuildCustomTournamentFromMatches,
+  resolveCustomResumeStep,
+  normalizeCustomConfigForPrint,
+  generateAmericanoMatchesForCustomFlow,
+  distributeSinglesIntoBoxes,
 } from './customTournamentFlowLogic.ts';
 import { processBeatTheBoxData } from '../services/tournamentPrintDispatcher.ts';
 import { validateCustomFlow } from './customTournamentValidator.ts';
@@ -318,5 +323,119 @@ describe('Correzioni dal controllo del Senior Engineer', () => {
 
   it('qualificate evidenziate: coppie con "americano" (configurazione non valida) come prima = 2', () => {
     expect(qualifyingPerGroup({ firstPhase: 'americano', isSingles: false, numGroups: 1, hasQuarters: false, hasSemifinals: true, hasFinals: true })).toBe(2);
+  });
+});
+
+// Partite come arrivano dal DB: id reali, ordine qualsiasi, campo non salvato
+const asSaved = (matches: Match[]): Match[] =>
+  [...matches].reverse().map((m, i) => ({ ...m, id: `db-${i}`, courtNumber: undefined } as Match));
+const playAll = (matches: Match[]): Match[] =>
+  matches.map((m, i) => ({ ...m, sets: [{ team1: i % 2 ? 6 : 3, team2: i % 2 ? 3 : 6 }], winner: i % 2 ? 'team1' : 'team2' } as Match));
+
+describe('Stampa da Tornei, singoli: Americano e Box da 5 (prima: partite stampate come finali)', () => {
+  const lookup = (players: Player[]) => (id: string) => players.find(p => p.id === id);
+
+  it('Americano singoli: un solo gruppo con tutti i giocatori e tutte le partite', () => {
+    const players = Array.from({ length: 10 }, (_, i) => player(i + 1, 1700 - i * 10));
+    const americano = generateAmericanoMatchesForCustomFlow(players, 2, '2026-12-05');
+    const saved = asSaved(playAll(americano.matches));
+    // Prima: il raggruppamento Beat the Box non trovava box da 4 e mandava le partite tra le finali
+    expect(processBeatTheBoxData(saved, lookup(players)).finalMatches.length).toBeGreaterThan(0);
+    const data = rebuildCustomTournamentFromMatches(saved, lookup(players), true);
+    expect(data.boxes).toHaveLength(1);
+    expect(data.boxes[0].players).toHaveLength(10);
+    expect(data.boxes[0].matches).toHaveLength(saved.length);
+    expect(data.finalMatches).toHaveLength(0);
+    expect(data.semifinalMatches).toHaveLength(0);
+  });
+
+  it('Box singoli da 5 e da 4: due box nell\'ordine salvato, 5 e 3 partite', () => {
+    const players = Array.from({ length: 9 }, (_, i) => player(i + 1, 1700 - i * 10));
+    const boxes = distributeSinglesIntoBoxes(players, 2, '2026-12-05');
+    const saved = asSaved(playAll(boxes.flatMap(b => b.matches)));
+    const data = rebuildCustomTournamentFromMatches(saved, lookup(players), true);
+    expect(data.boxes.map(b => b.players.length)).toEqual([5, 4]);
+    expect(data.boxes.map(b => b.matches.length)).toEqual([5, 3]);
+    expect(data.boxes[0].players.map(p => p.id).sort()).toEqual(boxes[0].players.map(p => p.id).sort());
+    expect(data.finalMatches).toHaveLength(0);
+  });
+
+  it('le partite delle fasi finali non entrano nei box', () => {
+    const players = Array.from({ length: 8 }, (_, i) => player(i + 1, 1700 - i * 10));
+    const boxes = distributeSinglesIntoBoxes(players, 2, '2026-12-05');
+    const box1 = boxes[0].players.map(p => p.id);
+    const semi = { id: 'sf', date: '2026-12-05', team1: [box1[0], box1[1]], team2: [box1[2], box1[3]], sets: [{ team1: 6, team2: 4 }], winner: 'team1', phase: 'semifinal' } as Match;
+    const data = rebuildCustomTournamentFromMatches([...asSaved(playAll(boxes.flatMap(b => b.matches))), semi], lookup(players), true);
+    expect(data.boxes.map(b => b.matches.length)).toEqual([3, 3]);
+    expect(data.semifinalMatches.map(m => m.id)).toEqual(['sf']);
+  });
+});
+
+describe('Ripresa di un Torneo Personale "in corso" (prima: solo correzione risultati, niente fase successiva)', () => {
+  const pairs = makePairs(4);
+  const allPlayers = pairs.flat();
+  const lookup = (id: string) => allPlayers.find(p => p.id === id);
+
+  it('Girone con Ritorno: un solo gruppo, primo turno del ritorno e campi ricostruiti', () => {
+    const girone = generateGironeForCustomFlow(pairs, 2, '2026-12-05', true);
+    const data = rebuildCustomTournamentFromMatches(asSaved(girone.matches), lookup, false, 2);
+    expect(data.boxes).toHaveLength(1);
+    expect(data.boxes[0].pairs).toHaveLength(4);
+    expect(data.boxes[0].firstReturnRound).toBe(girone.firstReturnRound);
+    // Campi: in ogni turno 1 e 2, come nel calendario generato
+    const byRound = new Map<number, number[]>();
+    data.boxes[0].matches.forEach(m => byRound.set(m.roundNumber!, [...(byRound.get(m.roundNumber!) || []), m.courtNumber!]));
+    byRound.forEach(courts => expect(courts.sort()).toEqual([1, 2]));
+  });
+
+  it('passo da cui riprendere: l\'ultima fase con partite salvate', () => {
+    const m = (phase: string) => ({ id: phase, phase } as Match);
+    expect(resolveCustomResumeStep({ quarterfinalMatches: [], semifinalMatches: [], finalMatches: [] })).toBe('boxes');
+    expect(resolveCustomResumeStep({ quarterfinalMatches: [m('quarterfinal')], semifinalMatches: [], finalMatches: [] })).toBe('quarters');
+    expect(resolveCustomResumeStep({ quarterfinalMatches: [m('quarterfinal')], semifinalMatches: [m('semifinal')], finalMatches: [] })).toBe('semifinals');
+    expect(resolveCustomResumeStep({ quarterfinalMatches: [], semifinalMatches: [m('semifinal')], finalMatches: [m('final_1_2')] })).toBe('finals');
+  });
+
+  it('semifinali salvate: tornano come semifinali con id e risultati salvati', () => {
+    const girone = playByOrder(generateGironeForCustomFlow(pairs, 2, '2026-12-05').matches, pairs.map(p => pairKey(p.map(x => x.id))));
+    const box = { boxNumber: 1, courtNumber: 1, players: allPlayers, pairs, matches: girone };
+    const semis = generateSemifinalsMatches(calculateStandingsForBoxes([box], false), false, '2026-12-05')
+      .map((s, i) => ({ ...s, id: `db-sf-${i}`, sets: [{ team1: 6, team2: 1 }], winner: 'team1' } as Match));
+    const data = rebuildCustomTournamentFromMatches([...asSaved(girone), ...semis], lookup, false, 2);
+    expect(data.semifinalMatches.map(m => m.id).sort()).toEqual(['db-sf-0', 'db-sf-1']);
+    expect(data.boxes[0].matches).toHaveLength(6);
+    expect(resolveCustomResumeStep(data)).toBe('semifinals');
+  });
+});
+
+describe('Ripresa: semifinali in ordine di tabellone senza finale (prima: ordine del DB, Semifinale 1 e 2 scambiate)', () => {
+  const pairs = makePairs(4);
+  const allPlayers = pairs.flat();
+  const lookup = (id: string) => allPlayers.find(p => p.id === id);
+  it('la Semifinale 1 è quella generata per prima (1ª contro 4ª), anche se in DB arriva dopo', () => {
+    const order = pairs.map(p => pairKey(p.map(x => x.id)));
+    const girone = playByOrder(generateGironeForCustomFlow(pairs, 2, '2026-12-05').matches, order);
+    const box = { boxNumber: 1, courtNumber: 1, players: allPlayers, pairs, matches: girone };
+    const generated = generateSemifinalsMatches(calculateStandingsForBoxes([box], false), false, '2026-12-05');
+    // In DB: la Semifinale 2 ha l'id "minore" e arriva per prima
+    const saved = [
+      { ...generated[1], id: 'a-sf' },
+      { ...generated[0], id: 'z-sf', sets: [{ team1: 6, team2: 3 }], winner: 'team1' },
+    ] as Match[];
+    const data = rebuildCustomTournamentFromMatches([...asSaved(girone), ...saved], lookup, false, 2);
+    expect(data.semifinalMatches.map(m => m.id)).toEqual(['z-sf', 'a-sf']);
+  });
+});
+
+describe('Stampa: configurazioni vecchie con la fase iniziale non in testa (prima: intestazione "Box")', () => {
+  it('la fase iniziale va in testa, il resto resta in ordine', () => {
+    expect(normalizeCustomConfigForPrint({ phases: ['semifinali', 'girone', 'ritorno', 'finali'] }).phases)
+      .toEqual(['girone', 'semifinali', 'ritorno', 'finali']);
+  });
+  it('configurazioni già corrette o senza fase iniziale restano identiche', () => {
+    const ok = { phases: ['americano', 'semifinali'] };
+    expect(normalizeCustomConfigForPrint(ok)).toBe(ok);
+    const none = { phases: ['semifinali', 'finali'] };
+    expect(normalizeCustomConfigForPrint(none)).toBe(none);
   });
 });
