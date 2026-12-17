@@ -50,7 +50,8 @@ export function distributeSinglesIntoBoxes(
   });
 
   const fields = Math.max(1, numCampi);
-  const numBoxes = Math.max(1, Math.floor(sortedPlayers.length / 4));
+  // Un box per campo, con 4 o 5 giocatori. Mantieni i limiti anche per chiamate fuori dal costruttore.
+  const numBoxes = Math.max(1, Math.ceil(sortedPlayers.length / 5), Math.min(fields, Math.floor(sortedPlayers.length / 4)));
   const boxesPlayers: Player[][] = Array.from({ length: numBoxes }, () => []);
 
   // Serpentine distribution

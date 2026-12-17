@@ -539,7 +539,7 @@ const BeatTheBoxFlow: React.FC<BeatTheBoxFlowProps> = ({
  console.log('✅ Torneo salvato con successo');
  if (savedTournamentId) {
      try {
-         const history = await fetchEventEloHistory(savedTournamentId);
+         const history = await fetchEventEloHistory(savedTournamentId, { fromLatestSave: true });
          setServerEloDeltas(serverDeltasForEvent(history, savedTournamentId));
      } catch (eloError) {
          console.warn('Storico ELO del server non disponibile, mostro il calcolo locale', eloError);

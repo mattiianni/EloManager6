@@ -18,7 +18,7 @@ import {
 
 interface MexicanTournamentFlowProps {
     players: Player[];
-    onFinish: () => void;
+    onFinish: (reason?: 'saved') => void;
     tournamentDate: string;
     clubName: string;
     tournamentName: string;
@@ -82,6 +82,25 @@ export const MexicanTournamentFlow: React.FC<MexicanTournamentFlowProps> = ({
     const [isSavingCalendar, setIsSavingCalendar] = useState<boolean>(false);
     const [savedTournamentId, setSavedTournamentId] = useState<string | null>(tournamentId || null);
     const savingRef = React.useRef(false);
+
+    const currentTab = React.useRef<HTMLButtonElement>(null);
+    const previousRound = React.useRef(currentRound);
+
+    // Solo dopo il salvataggio e il rendering del nuovo turno, anche in sessione breve.
+    React.useEffect(() => {
+        if (previousRound.current === currentRound) return;
+        previousRound.current = currentRound;
+        const tab = currentTab.current;
+        if (!tab) return;
+        const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+        tab.closest('main')?.scrollTo({ top: 0, behavior });
+        const strip = tab.parentElement;
+        if (strip && strip.scrollWidth > strip.clientWidth) {
+            const offset = tab.getBoundingClientRect().left - strip.getBoundingClientRect().left;
+            strip.scrollBy({ left: offset - (strip.clientWidth - tab.offsetWidth) / 2, behavior });
+        }
+        tab.focus({ preventScroll: true });
+    }, [currentRound]);
 
     // Partite raggruppate per turno
     const matchesByRound = useMemo(() => {
@@ -168,12 +187,13 @@ export const MexicanTournamentFlow: React.FC<MexicanTournamentFlowProps> = ({
      * - salvataggi successivi: aggiorna i punteggi del turno e aggiunge le partite del turno nuovo.
      * Ritorna l'elenco partite aggiornato con gli id reali del server.
      */
-    const persistProgress = async (matches: Match[], newRoundMatches: Match[] = []): Promise<Match[]> => {
+    const persistProgress = async (matches: Match[], newRoundMatches: Match[] = [], skipRefresh = false): Promise<Match[]> => {
         const all = [...matches, ...newRoundMatches];
         if (!savedTournamentId) {
             const { tournamentId: newId, matches: savedRows } = await createMexicanTournament(
                 all.map(toPayloadMatch) as any,
-                tournamentPayload('scheduled')
+                tournamentPayload('scheduled'),
+                skipRefresh
             );
             setSavedTournamentId(newId);
             // Mappatura per (turno, campo): funziona anche se il server risponde in modo idempotente
@@ -185,7 +205,8 @@ export const MexicanTournamentFlow: React.FC<MexicanTournamentFlowProps> = ({
         const created = await saveMexicanProgress(
             savedTournamentId,
             updates,
-            newRoundMatches.map(m => ({ ...toPayloadMatch(m), tournamentId: undefined }))
+            newRoundMatches.map(m => ({ ...toPayloadMatch(m), tournamentId: undefined })),
+            skipRefresh
         );
         const idMap = new Map(created.map(c => [c.clientId, c.id]));
         return [...matches, ...newRoundMatches.map(m => ({ ...m, id: idMap.get(m.id) || m.id, tournamentId: savedTournamentId }))];
@@ -247,7 +268,8 @@ export const MexicanTournamentFlow: React.FC<MexicanTournamentFlowProps> = ({
             const saved = await persistProgress(allMatches);
             mergeSavedMatches(saved);
             showHIGAlert('Torneo salvato come "In Programma". Lo trovi in Tornei con l\'etichetta "In Corso - Inserisci Risultati".');
-            onFinish();
+            currentTab.current?.closest('main')?.scrollTo({ top: 0 });
+            onFinish('saved');
         } catch (e: any) {
             console.error('Errore durante il salvataggio in programma:', e);
             showHIGAlert('Errore durante il salvataggio del torneo.');
@@ -267,7 +289,8 @@ export const MexicanTournamentFlow: React.FC<MexicanTournamentFlowProps> = ({
         savingRef.current = true;
         setIsSubmitting(true);
         try {
-            const saved = await persistProgress(allMatches);
+            // Il completamento o il recupero in caso di errore aggiorna già lo store.
+            const saved = await persistProgress(allMatches, [], true);
             mergeSavedMatches(saved);
             const id = saved[0]?.tournamentId || savedTournamentId;
             if (!id) throw new Error('ID torneo mancante');
@@ -434,7 +457,7 @@ export const MexicanTournamentFlow: React.FC<MexicanTournamentFlowProps> = ({
 
                         {/* Bottoni di chiusura */}
                         <div className="pt-2 flex flex-col sm:flex-row gap-3">
-                            <Button onClick={onFinish} className="w-full font-bold !bg-[#0055D4] text-white">
+                            <Button onClick={() => onFinish()} className="w-full font-bold !bg-[#0055D4] text-white">
                                 Chiudi e Torna ai Tornei
                             </Button>
                         </div>
@@ -489,6 +512,8 @@ export const MexicanTournamentFlow: React.FC<MexicanTournamentFlowProps> = ({
                             return (
                                 <button
                                     key={rNum}
+                                    ref={isCurrent ? currentTab : undefined}
+                                    aria-current={isSelected ? 'step' : undefined}
                                     type="button"
                                     onClick={() => setSelectedTabRound(rNum)}
                                     className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 ${

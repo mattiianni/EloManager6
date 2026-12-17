@@ -5,6 +5,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { neon } from '@neondatabase/serverless';
 import logger from './utils/logger.js';
+import { createDatabaseStartup } from './utils/databaseStartup.js';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import rateLimit from 'express-rate-limit';
@@ -253,6 +254,14 @@ async function authenticateToken(req, res, next) {
     req.isAdmin = decoded.admin === true;
     next();
 }
+app.use('/api', async (_req, _res, next) => {
+    try {
+        await databaseReady();
+        next();
+    } catch (error) {
+        next(error);
+    }
+});
 app.use(authenticateToken);
 
 // Health check endpoint for platform probes
@@ -438,6 +447,10 @@ async function ensureTablesExist() {
             type VARCHAR(50) NOT NULL
         );
     `;
+
+    // Campi letti dal bootstrap anche su una nuova installazione.
+    await sql`ALTER TABLE players ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN DEFAULT FALSE`;
+    await sql`ALTER TABLE elo_history ADD COLUMN IF NOT EXISTS source_label TEXT`;
 
     // Auth tables
     await sql`
@@ -704,11 +717,12 @@ async function ensureTablesExist() {
         await sql`
             UPDATE tournaments
             SET parent_tournament_name = COALESCE(parent_tournament_name, giornata_name),
-                day_label = CASE
-                    WHEN giornata_name IS NOT NULL AND type NOT IN ('Torneo a Squadre') THEN name
-                    WHEN giornata_name IS NULL AND type NOT IN ('Torneo a Squadre') THEN type
-                    ELSE COALESCE(giornata_name, name)
-                END
+                day_label = COALESCE(day_label, CASE
+                    WHEN type = 'Torneo a Squadre' THEN COALESCE(giornata_name, name)
+                    WHEN giornata_name IS NOT NULL THEN name
+                    ELSE type
+                END)
+            WHERE day_label IS NULL OR (parent_tournament_name IS NULL AND giornata_name IS NOT NULL)
         `;
         logger.info('Tournaments backfill migration successfully executed');
     } catch (error) {
@@ -766,8 +780,9 @@ async function ensureTablesExist() {
     }
 }
 
-// Initialize tables on startup
-ensureTablesExist().catch(err => logger.error('Failed to ensure tables exist', err));
+// Lo schema esistente richiede solo una verifica in lettura all'avvio.
+const databaseReady = createDatabaseStartup(sql, ensureTablesExist);
+databaseReady().catch(err => logger.error('Failed to ensure tables exist', err));
 
 // ==================== AUTH ROUTES ====================
 
@@ -2235,8 +2250,11 @@ function mapDataPayload({ playersResult, deletedPlayersResult, matchesResult, te
             americanoScoringType: t.americano_scoring_type,
             finalStandings: t.final_standings || null,
             giornataName: t.giornata_name || null,
-            parentTournamentName: t.parent_tournament_name || null,
-            dayLabel: t.day_label || null,
+            // Le etichette dipendono anche dalle rinomine. Calcolarle senza riscrivere i tornei.
+            parentTournamentName: t.parent_tournament_name ?? t.giornata_name ?? null,
+            dayLabel: t.type === 'Torneo a Squadre'
+                ? (t.giornata_name ?? t.name)
+                : (t.giornata_name != null ? t.name : t.type),
             numGironi: t.num_gironi || null,
             playoffType: t.playoff_type || null,
             gironiPlayoffType: t.gironi_playoff_type || 'semifinals',
@@ -2341,11 +2359,10 @@ function mapDataPayload({ playersResult, deletedPlayersResult, matchesResult, te
 // GET /api/data - Fetch all data
 app.get('/api/data', async (req, res) => {
     try {
-        await ensureTablesExist();
-
         const wsId = req.workspaceId;
-        const [playersResult, deletedPlayersResult, matchesResult, teamMatchesResult, tournamentsResult, eloHistoryResult] = await Promise.all([
-            sql`SELECT * FROM players WHERE workspace_id = ${wsId} AND (is_deleted = FALSE OR is_deleted IS NULL);`,
+        // Un solo viaggio HTTP verso Neon e una vista coerente di partite, tornei ed ELO.
+        const [playersResult, deletedPlayersResult, matchesResult, teamMatchesResult, tournamentsResult, eloHistoryResult] = await sql.transaction([
+            sql`SELECT id, name, surname, position, initial_elo, current_elo FROM players WHERE workspace_id = ${wsId} AND (is_deleted = FALSE OR is_deleted IS NULL);`,
             sql`SELECT id, name, surname FROM players WHERE workspace_id = ${wsId} AND is_deleted = TRUE;`,
             sql`
                 SELECT id, date, team1_p1_id, team1_p2_id, team2_p1_id, team2_p2_id, sets, winner, tournament_id, round_number, group_number, phase, created_at
@@ -2387,7 +2404,7 @@ app.get('/api/data', async (req, res) => {
                 WHERE t.workspace_id = ${wsId};
             `,
             sql`SELECT event_id, player_id, elo_before, elo_after, delta, date, type, source_label FROM elo_history WHERE workspace_id = ${wsId};`
-        ]);
+        ], { readOnly: true, isolationLevel: 'RepeatableRead' });
 
         res.json(mapDataPayload({ playersResult, deletedPlayersResult, matchesResult, teamMatchesResult, tournamentsResult, eloHistoryResult }));
     } catch (error) {

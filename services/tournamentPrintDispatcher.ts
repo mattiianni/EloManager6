@@ -483,6 +483,9 @@ export const printTournamentDay = async (tournament: Tournament, deps: PrintDeps
         const isPairsMode = (customConfig?.playerMode || (tournament as any).playerMode) === 'pairs';
         const knockoutPhases = new Set(['quarterfinal', 'semifinal', 'final_1_2', 'final_3_4', 'finalina', 'consolation', 'consolation_final']);
         const useLegacySingles = !isPairsMode && (() => {
+            // Prima del primo quarto salvato, solo la configurazione distingue questo tabellone
+            // dal Beat the Box che genera le semifinali direttamente dalle classifiche.
+            if (customConfig.phases?.includes('quarti')) return false;
             if (tournamentMatches.some(m => !m.phase || m.phase === 'ordinary')) return true;
             if (tournamentMatches.some(m => m.phase === 'quarterfinal')) return false;
             const legacyBoxIds = new Set(Array.from(groupMatchesByPlayerSets(tournamentMatches).boxes.values()).flat().map(m => m.id));

@@ -2,7 +2,7 @@
 
 ## Stato corrente
 
-- Versione attuale: `6.15.0`
+- Versione attuale: `6.15.1`
 - Mese attuale: `Dic 2026`
 
 ## Regole generali

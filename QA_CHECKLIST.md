@@ -22,7 +22,12 @@ Eseguire ogni formato in stato `scheduled` e `completed`:
   2-7, 3-6; pareggio nei quarti rifiutato); TorneOtto + Finali (6 partite); Box singoli 16 giocatori / 4 campi + Quarti.
   Costruttore: fase iniziale non in testa, Ritorno non dopo il girone, Quarti senza Semifinali → errore. Stampa da
   Tornei (coppie e singoli): girone/box, quarti, semifinali e finali in ordine di tabellone, nessuna "Finalina" in più.
-- Torneo Personale ripresa (dal 05/12/2026): "Salva Torneo in corso" due volte e poi "Completa Torneo" → un solo torneo;
+- Messicano nuovo e ripreso da Tornei → completare il turno, scorrere in fondo e premere "Procedi al Turno".
+  Dopo il salvataggio si torna in alto con la scheda del nuovo turno visibile anche oltre il turno 7.
+  Con movimento ridotto la risalita è immediata. Se il salvataggio fallisce si resta sul turno e nella posizione iniziali.
+- Messicano e Torneo Personale → "Salva Torneo in corso" riporta in cima a Tornei dopo il salvataggio.
+  In sessione breve si torna alla sola giornata autorizzata. Se la rete manca, i risultati restano modificabili.
+- Torneo Personale ripresa (dal 05/12/2026): salvare e riaprire due volte da Tornei e poi "Completa Torneo" → un solo torneo;
   da "In Corso" si riapre dal punto salvato (girone a metà, semifinali con un risultato, quarti dell'Americano singoli)
   con Semifinale 1/2 e Quarti 1-4 nello stesso ordine, poi "Procedi" fino a "Completa Torneo" con ELO. Stampa da Tornei:
   Americano singoli 16 giocatori + Quarti (60 partite nella fase Americano), Box singoli 5+4, Box singoli 4+4 con finali

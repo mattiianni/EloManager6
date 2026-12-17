@@ -6803,6 +6803,14 @@ export const printBeatTheBoxComplete = (
     return openPrintWindow(`${displayName.replace(' - ', ', ')}, Riepilogo Beat the Box, ${new Date(tournament.date).toLocaleDateString('it-IT').replace(/\//g, '.')}`, content);
 };
 
+// Il DB conserva il box. In assenza del campo esplicito, usa la rotazione della ripresa.
+function customBoxTitle(box: { boxNumber: number; matches: { courtNumber?: number }[] }, fields?: number) {
+    const court = box.matches[0]?.courtNumber || (fields && fields > 0
+        ? (box.boxNumber - 1) % fields + 1
+        : box.boxNumber);
+    return `BOX ${box.boxNumber} • CAMPO ${court}`;
+}
+
 /**
  * Stampa il tabellone vuoto per Torneo Personale / Singoli Beat the Box (senza punteggi)
  * Rispecchia esattamente le fasi scelte (es. BOX / AMERICANO, SEMIFINALI, FINALI)
@@ -6831,8 +6839,11 @@ export const printCustomTournamentBlank = (
         return blk ? blk.label : p.toUpperCase();
     }).join(' + ') || (isBeatTheBox ? 'BOX + SEMIFINALI + FINALI' : 'TABELLONE');
 
+    const sizes = boxes.map(b => isSingles ? b.players.length : Math.floor(b.players.length / 2));
+    const quarterPlaces = isSingles ? 16 : 8;
+
     // 1. Contenuto prima fase (Box, Americano, Girone, Torneotto)
-    const boxesContent = boxes.map((box) => {
+    const boxesContent = boxes.map((box, boxIndex) => {
         let boxHeaderTitle = '';
         if (firstPhase === 'americano') {
             boxHeaderTitle = `FASE AMERICANO • ${box.players.length} GIOCATORI (${config?.numCampi || 1} CAMPI)`;
@@ -6841,7 +6852,7 @@ export const printCustomTournamentBlank = (
         } else if (firstPhase === 'girone') {
             boxHeaderTitle = `GIRONE ALL'ITALIANA${phases.includes('ritorno') ? ' ANDATA E RITORNO' : ''} • ${Math.floor(box.players.length / 2)} COPPIE (${config?.numCampi || 1} ${(config?.numCampi || 1) === 1 ? 'CAMPO' : 'CAMPI'})`;
         } else {
-            boxHeaderTitle = `BOX ${box.boxNumber} • CAMPO ${box.boxNumber}`;
+            boxHeaderTitle = customBoxTitle(box, config?.numCampi);
         }
 
         const matchesHtml = box.matches.map((match) => {
@@ -6884,20 +6895,39 @@ export const printCustomTournamentBlank = (
         const boxLetter = box.boxNumber === 1 ? 'A' : 'B';
         // Girone Italiano / TorneOtto: una riga per coppia e qualificate secondo la fase successiva
         const isGroupPhase = !isSingles && (firstPhase === 'girone' || firstPhase === 'torneotto');
-        const groupTeams = isGroupPhase ? Math.max(4, Math.floor(box.players.length / 2)) : 4;
-        const groupQualifiers = hasQuarters ? 8 : (hasSemifinals || hasFinals) ? 4 : 0;
-        const groupNextLabel = hasQuarters ? 'Quarti' : hasSemifinals ? 'Semi' : 'Finali';
+        const groupTeams = sizes[boxIndex];
+        const groupQualifiers = hasSemifinals || hasFinals ? 4 : 0;
+        const groupNextLabel = hasSemifinals ? 'Semi' : 'Finali';
         const standingsBlankRows = Array.from({ length: groupTeams }, (_, i) => i + 1).map(pos => {
             let nextPhaseBadge = '<span style="color: #94a3b8; font-size: 9.5px;">-</span>';
-            if (isGroupPhase) {
+            if (hasQuarters) {
+                // seedQualifiers considera prima tutti i primi, poi tutti i secondi, ecc.
+                // Se solo parte di una fascia passa, servono i risultati per decidere chi.
+                const through = sizes.reduce((n, size) => n + Math.min(size, pos), 0);
+                const before = through - sizes.filter(size => size >= pos).length;
+                if (before < quarterPlaces) {
+                    const label = through <= quarterPlaces ? 'Qualif. Quarti' : 'In base ai risultati';
+                    nextPhaseBadge = `<span style="color: #059669; font-weight: 700; font-size: 9.5px;">${label}</span>`;
+                }
+            } else if (isGroupPhase) {
                 if (pos <= groupQualifiers) {
                     nextPhaseBadge = `<span style="color: #059669; font-weight: 700; font-size: 9.5px;">Qualif. ${groupNextLabel}</span>`;
                 }
-            } else if (isTwoBoxSingles) {
+            } else if (isTwoBoxSingles && pos <= 4) {
                 if (pos <= 2) {
                     nextPhaseBadge = `<span style="display: inline-block; font-size: 9.5px; font-weight: 800; color: #0284c7; background: #e0f2fe; padding: 2px 6px; border-radius: 4px; border: 1px solid #bae6fd;">${boxLetter}${pos}</span>`;
                 } else {
                     nextPhaseBadge = `<span style="display: inline-block; font-size: 9.5px; font-weight: 800; color: #d97706; background: #fef3c7; padding: 2px 6px; border-radius: 4px; border: 1px solid #fde68a;">${boxLetter}${pos}</span>`;
+                }
+            } else if (isSingles && hasSemifinals && !isTwoBoxSingles) {
+                if (pos <= 8) {
+                    const label = boxes.length === 1 ? 'Qualif. Semi' : 'Top 8 generale';
+                    nextPhaseBadge = `<span style="color: #059669; font-weight: 700; font-size: 9.5px;">${label}</span>`;
+                }
+            } else if (!isSingles && boxes.length === 3 && hasSemifinals) {
+                if (pos <= 2) {
+                    const label = pos === 1 ? 'Qualif. Semi' : 'Solo la migliore 2ª';
+                    nextPhaseBadge = `<span style="color: #059669; font-weight: 700; font-size: 9.5px;">${label}</span>`;
                 }
             } else if (pos <= 2 && (hasSemifinals || hasFinals)) {
                 nextPhaseBadge = `<span style="color: #059669; font-weight: 700; font-size: 9.5px;">Qualif. ${hasSemifinals ? 'Semi' : 'Finali'}</span>`;
@@ -6926,7 +6956,7 @@ export const printCustomTournamentBlank = (
                         ${matchesHtml}
                     </tbody>
                 </table>
-                <div style="margin-top: 8px; padding-top: 6px; border-top: 1px dashed #cbd5e1;">
+                <div class="avoid-break keep-together" style="margin-top: 8px; padding-top: 6px; border-top: 1px dashed #cbd5e1;">
                     <div style="font-size: 10.5px; font-weight: 700; color: #059669; margin-bottom: 4px; display: flex; align-items: center;">
                         ${PDF_ICONS.standings} ${isGroupPhase ? `CLASSIFICA ${firstPhase === 'torneotto' ? 'TORNEOTTO' : 'GIRONE'}` : `CLASSIFICA BOX ${box.boxNumber}`} (COMPILARE A BORDO CAMPO)
                     </div>
@@ -6983,16 +7013,22 @@ export const printCustomTournamentBlank = (
     // 3. Sezione Semifinali (se configurate)
     let semifinalsHtml = '';
     if (hasSemifinals) {
-        const isTwoBoxSingles = isSingles && boxes.length === 2;
-        const sf1Team1Label = isTwoBoxSingles ? '1ª Semifinale (Semi A) • A1 + B2' : '1ª Semifinale (Semi A) • 1° Box 1';
-        const sf1Team1Box = isTwoBoxSingles ? '&nbsp;A1 + B2' : '&nbsp;';
-        const sf1Team2Label = isTwoBoxSingles ? '1ª Semifinale (Semi A) • A2 + B1' : '1ª Semifinale (Semi A) • 2° Box 2';
-        const sf1Team2Box = isTwoBoxSingles ? '&nbsp;A2 + B1' : '&nbsp;';
-
-        const sf2Team1Label = isTwoBoxSingles ? '2ª Semifinale (Semi B) • A3 + B4' : '2ª Semifinale (Semi B) • 1° Box 2';
-        const sf2Team1Box = isTwoBoxSingles ? '&nbsp;A3 + B4' : '&nbsp;';
-        const sf2Team2Label = isTwoBoxSingles ? '2ª Semifinale (Semi B) • A4 + B3' : '2ª Semifinale (Semi B) • 2° Box 1';
-        const sf2Team2Box = isTwoBoxSingles ? '&nbsp;A4 + B3' : '&nbsp;';
+        const isTwoBoxSingles = !hasQuarters && isSingles && boxes.length === 2;
+        const sources = hasQuarters
+            ? ['Vincente QF1', 'Vincente QF2', 'Vincente QF3', 'Vincente QF4']
+            : isTwoBoxSingles
+                ? ['A1 + B2', 'A2 + B1', 'A3 + B4', 'A4 + B3']
+                : isSingles
+                    ? ['1° + 8°', '4° + 5°', '2° + 7°', '3° + 6°']
+                    : boxes.length === 2
+                        ? ['1° Box 1', '2° Box 2', '1° Box 2', '2° Box 1']
+                        : boxes.length === 3
+                            ? ['Migliore 1ª', 'Migliore 2ª', 'Seconda tra le prime', 'Terza tra le prime']
+                            : ['1ª classificata', '4ª classificata', '2ª classificata', '3ª classificata'];
+        const [sf1Team1Label, sf1Team2Label, sf2Team1Label, sf2Team2Label] = sources.map((source, i) =>
+            `${i < 2 ? '1ª Semifinale (Semi A)' : '2ª Semifinale (Semi B)'} • ${source}`);
+        const [sf1Team1Box, sf1Team2Box, sf2Team1Box, sf2Team2Box] = sources.map(source =>
+            isTwoBoxSingles ? `&nbsp;${source}` : '&nbsp;');
 
         semifinalsHtml = `
             <div class="section-block" style="margin: 22px 0; page-break-inside: avoid; break-inside: avoid;">
@@ -7058,6 +7094,11 @@ export const printCustomTournamentBlank = (
                 fin2Team1Box = '&nbsp;A3 + B4';
                 fin2Team2Label = 'FINALINA 3°/4° POSTO • A4 + B3';
                 fin2Team2Box = '&nbsp;A4 + B3';
+            } else if (!isSingles && boxes.length === 1) {
+                fin1Team1Label = 'FINALE 1°/2° POSTO (1ª classificata)';
+                fin1Team2Label = 'FINALE 1°/2° POSTO (2ª classificata)';
+                fin2Team1Label = 'FINALINA 3°/4° POSTO (3ª classificata)';
+                fin2Team2Label = 'FINALINA 3°/4° POSTO (4ª classificata)';
             } else {
                 fin1Team1Label = 'FINALE 1°/2° POSTO (1° Box 1)';
                 fin1Team2Label = 'FINALE 1°/2° POSTO (1° Box 2)';
@@ -7303,7 +7344,7 @@ export const printCustomTournamentComplete = (
             </tr>
         `).join('') : '';
 
-        let boxHeaderTitle = `BOX ${box.boxNumber} • CAMPO ${box.boxNumber}`;
+        let boxHeaderTitle = customBoxTitle(box, config?.numCampi);
         if (firstPhase === 'americano') {
             boxHeaderTitle = `FASE AMERICANO • ${box.players.length} GIOCATORI`;
         } else if (firstPhase === 'torneotto') {

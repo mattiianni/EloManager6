@@ -41,7 +41,7 @@ interface CustomTournamentFlowProps {
   pairs: [Player, Player][];
   config?: CustomTournamentFlowConfig;
   tournamentType?: TournamentType;
-  onFinish: () => void;
+  onFinish: (reason?: 'saved') => void;
   tournamentDate: string;
   clubName: string;
   tournamentName: string;
@@ -63,7 +63,7 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
   giornataName,
   resumeTournament,
 }) => {
-  const { addMultipleMatches, getPlayerById, saveCustomTournamentProgress, completeTournament } = usePadelStore();
+  const { addMultipleMatches, getPlayerById, saveCustomTournamentProgress, completeTournament, fetchData } = usePadelStore();
 
   const isSingles = (config?.playerMode || 'singles') === 'singles';
   const phases = config?.phases || ['box', 'semifinali', 'finali'];
@@ -122,8 +122,9 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
   const formatName = (p?: Player) => (p ? `${p.name} ${p.surname}` : 'TBD');
   const formatShort = (p?: Player) => (p ? `${p.name.charAt(0)}. ${p.surname}` : 'TBD');
 
-  // Fetch starting ELOs from server
+  // Gli ELO iniziali servono solo al sorteggio dei singoli. In ripresa il calendario è già salvato.
   useEffect(() => {
+    if (resumeData || !isSingles) return;
     const fetchStartingElos = async () => {
       try {
         const allPlayerIds = Array.from(new Set(pairs.flatMap(p => [p[0]?.id, p[1]?.id]).filter(Boolean)));
@@ -155,7 +156,7 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
     if (pairs.length > 0) {
       fetchStartingElos();
     }
-  }, [pairs, tournamentName, giornataName, tournamentDate]);
+  }, [resumeData, isSingles, pairs, tournamentName, giornataName, tournamentDate]);
 
   // Initial distribution into boxes or unified Americano
   useEffect(() => {
@@ -383,7 +384,7 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
 
   // Torneo già salvato: allinea le sue partite a quelle del flusso (nessun nuovo torneo) e
   // sostituisce gli id provvisori con quelli salvati, così il salvataggio seguente aggiorna le stesse partite.
-  const saveProgressToExisting = async (tournamentId: string) => {
+  const saveProgressToExisting = async (tournamentId: string, skipRefresh = false) => {
     const list = collectAllMatches().map(m => ({
       id: m.id,
       date: tournamentDate,
@@ -394,7 +395,7 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
       roundNumber: m.roundNumber,
       groupNumber: m.groupNumber,
     }));
-    const saved = await saveCustomTournamentProgress(tournamentId, list, isCustomizedPlayoffs);
+    const saved = await saveCustomTournamentProgress(tournamentId, list, isCustomizedPlayoffs, skipRefresh);
     const idMap = new Map<string, string>();
     saved.forEach(x => { if (x.clientId && x.clientId !== x.id) idMap.set(x.clientId, x.id); });
     if (idMap.size === 0) return;
@@ -406,7 +407,8 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
   };
 
   // Salva Calendario (status: 'scheduled') o Torneo in corso
-  const handleSaveCalendar = async (exitOnSuccess = true) => {
+  const handleSaveCalendar = async (event: React.MouseEvent<HTMLButtonElement>) => {
+    const main = event.currentTarget.closest('main');
     if (isSavingCalendar) return;
     setIsSavingCalendar(true);
 
@@ -444,9 +446,8 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
         if (newId) setSavedTournamentId(newId);
       }
       showHIGAlert('Dati del torneo salvati con successo!');
-      if (exitOnSuccess) {
-        onFinish();
-      }
+      main?.scrollTo({ top: 0 });
+      onFinish('saved');
     } catch (e: any) {
       console.error('Error saving calendar:', e);
       showHIGAlert(e.message || 'Errore nel salvataggio del calendario.');
@@ -477,8 +478,14 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
     try {
       if (savedTournamentId) {
         // Torneo già salvato "in corso": si aggiornano le sue partite e lo si conclude (calcolo ELO), senza crearne un altro
-        await saveProgressToExisting(savedTournamentId);
-        await completeTournament(savedTournamentId);
+        // Il completamento ricarica già i dati, inclusi gli ELO definitivi.
+        await saveProgressToExisting(savedTournamentId, true);
+        try {
+          await completeTournament(savedTournamentId);
+        } catch (error) {
+          await fetchData(); // I risultati sono stati salvati anche se la chiusura è fallita.
+          throw error;
+        }
       } else {
         const allMatchesList: Omit<Match, 'id'>[] = collectAllMatches().map(m => ({
           date: tournamentDate,
@@ -662,7 +669,7 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
             <Button onClick={handlePrintComplete} variant="outline" className="flex-1 font-bold">
               <span className="flex items-center justify-center gap-1.5"><PrintIcon /> Stampa Risultati</span>
             </Button>
-            <Button onClick={onFinish} className="flex-1 font-bold">
+            <Button onClick={() => onFinish()} className="flex-1 font-bold">
               Chiudi e Torna ai Tornei
             </Button>
           </div>
@@ -928,7 +935,7 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
               {/* Bottoni azione sotto i box */}
               <div className="flex flex-col sm:flex-row items-center gap-3 pt-4 border-t border-slate-100 dark:border-white/5">
                 <Button
-                  onClick={() => handleSaveCalendar(false)}
+                  onClick={handleSaveCalendar}
                   variant="success"
                   disabled={isSavingCalendar}
                   className="w-full sm:w-auto font-bold"
@@ -1022,7 +1029,7 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
                       {isAmericanoMode ? "← Torna all'Americano" : isGroupMode ? `← Torna al ${groupLabel}` : '← Torna ai Box'}
                     </Button>
                     <Button
-                      onClick={() => handleSaveCalendar(false)}
+                      onClick={handleSaveCalendar}
                       variant="success"
                       disabled={isSavingCalendar}
                       className="w-full sm:w-auto font-bold"
@@ -1117,7 +1124,7 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
                       {hasQuarters ? '← Torna ai Quarti' : isGroupMode ? `← Torna al ${groupLabel}` : '← Torna ai Box'}
                     </Button>
                     <Button
-                      onClick={() => handleSaveCalendar(false)}
+                      onClick={handleSaveCalendar}
                       variant="success"
                       disabled={isSavingCalendar}
                       className="w-full sm:w-auto font-bold"
@@ -1223,7 +1230,7 @@ export const CustomTournamentFlow: React.FC<CustomTournamentFlowProps> = ({
                       ← Indietro
                     </Button>
                     <Button
-                      onClick={() => handleSaveCalendar(false)}
+                      onClick={handleSaveCalendar}
                       variant="success"
                       disabled={isSavingCalendar}
                       className="w-full sm:w-auto font-bold"

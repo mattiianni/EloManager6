@@ -17,6 +17,26 @@ Aggiunte dopo i problemi delle release 6.12.4-6.12.10 (stampa iOS rotta, Torneo 
 9. **Regola Mandatory Coerenza Grafica e di Stile delle Stampe**:
    - Ogni nuova implementazione o aggiornamento delle stampe deve avere tassativamente le caratteristiche di quelle già esistenti. Tutte le stampe dell'applicazione devono essere perfettamente coerenti tra di loro, senza inventare nuovi stili o varianti non autorizzate. Il riferimento assoluto di stile per layout, intestazioni, tabelle, colori, bordi, font e footer è la stampa **"Beat the Box"**.
 
+## 6.15.1 — 2026-12-17
+### Prestazioni
+- Il server verifica lo schema una volta per istanza e condivide il controllo tra richieste simultanee.
+  Il caricamento dei dati del circolo non esegue più migrazioni né riscrive le etichette di tutti i tornei.
+  Le sei letture di `/api/data` viaggiano in una sola richiesta a Neon, in una transazione di sola lettura.
+- Ridotte le richieste duplicate all’apertura dell’app, in Classifiche e durante i salvataggi di Round Robin + Finali,
+  Beat the Box, Messicano e Torneo Personale. Eliminato l’invio automatico dei messaggi della console al server.
+### Interfaccia e stampe
+- Messicano, nuovo o ripreso: dopo il salvataggio automatico, «Procedi al Turno» riporta in alto la schermata
+  e rende visibile il turno selezionato. Con movimento ridotto lo spostamento è immediato.
+- «Salva Torneo in corso» nel Messicano e nel Torneo Personale riporta a Tornei dopo la conferma del server.
+  Chi usa una sessione breve torna alla giornata autorizzata.
+- Torneo Personale: i nuovi box dei singoli rispettano i campi impostati, con quattro o cinque giocatori per box.
+  Il foglio in bianco riporta tutte le posizioni, le qualificazioni e gli incroci corretti. Se sono previsti i quarti,
+  il riepilogo non anticipa le semifinali. Le stampe rispettano i campi assegnati anche per le giornate già salvate.
+- Con tre box di Coppie Fisse e accesso diretto alle semifinali, passano le tre prime e la migliore seconda.
+### Guide
+- Precisata la differenza tra codice del circolo e codice temporaneo di una sola giornata. Aggiornate le istruzioni
+  per la ripresa, i turni, le stampe e la condivisione su iPhone e iPad.
+
 ## 6.15.0 — 2026-12-05
 ### Aggiunto
 - **Tornei Archiviati e Tornei Chiusi** (richiesta di Mattia Ianniello del 05/12/2026). In `Tornei`, sotto

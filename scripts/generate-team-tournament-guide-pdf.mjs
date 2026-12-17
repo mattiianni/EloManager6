@@ -60,6 +60,7 @@ function hr(yGap = 10) {
 }
 
 function paragraph(text, opts = {}) {
+  ensureSpace(text);
   doc
     .fontSize(font.p)
     .fillColor(colors.ink)
@@ -91,13 +92,17 @@ function titleBlock() {
   doc.moveDown(0.55);
   hr(12);
 
-  paragraph(
-    "Questa guida spiega, passo dopo passo, come usare il formato “Torneo a Squadre” nell’app. I nomi dei pulsanti e delle sezioni sono quelli reali dell’interfaccia: Tornei, Sorteggi, Statistiche, e i pulsanti “+ Completa configurazione”, “+ Inserisci giornata” e “+ Inserisci Finali”."
-  );
-  muted("Stato attuale: per ora è selezionabile solo il Round Robin (gli altri formati verranno attivati in seguito); sono disponibili calendario, giornate, fasi finali e stampe dedicate.");
+  paragraph("Questa guida spiega come creare un Torneo a Squadre, configurare le squadre, aggiungere le giornate e stampare i risultati.");
+  muted("Il formato disponibile è il Round Robin, con calendario, giornate e fasi finali.");
+}
+
+function ensureSpace(text, extra = 0) {
+  const height = doc.fontSize(font.p).heightOfString(text, { width: pageWidth, lineGap: 2 });
+  if (doc.y + height + extra > doc.page.height - doc.page.margins.bottom) doc.addPage();
 }
 
 function sectionHeading(text) {
+  ensureSpace(text, 95);
   doc.moveDown(0.8);
   doc.fontSize(font.h2).fillColor(colors.ink).text(text);
   doc.moveDown(0.25);
@@ -105,16 +110,12 @@ function sectionHeading(text) {
 
 function callout({ title, accent, text }) {
   const x = doc.page.margins.left;
-  const y = doc.y;
   const pad = 12;
   const headerH = 22;
 
   const cardW = pageWidth;
-  const startY = y;
-
-  // Measure height roughly based on text length.
-  const approxLines = Math.max(3, Math.ceil((text.length || 0) / 95));
-  const bodyH = Math.max(52, approxLines * 14 + 18);
+  const startY = doc.y;
+  const bodyH = doc.fontSize(font.p).heightOfString(text, { width: cardW - pad * 2, lineGap: 2 }) + 20;
   const cardH = headerH + bodyH;
 
   // Page break safety
@@ -145,12 +146,14 @@ function callout({ title, accent, text }) {
   doc.fontSize(font.p).fillColor(colors.ink);
   doc.text(text, x + pad, cy + headerH + 10, { width: cardW - pad * 2, lineGap: 2 });
 
+  doc.x = x;
   doc.y = cy + cardH + 14;
 }
 
 function steps(items) {
   doc.fontSize(font.p).fillColor(colors.ink);
   items.forEach((t, idx) => {
+    ensureSpace(t, 12);
     doc.text(`${idx + 1}. ${t}`, { width: pageWidth, lineGap: 2 });
     doc.moveDown(0.15);
   });
@@ -163,7 +166,7 @@ sectionHeading('1) Creazione del torneo');
 paragraph("La creazione del Torneo a Squadre parte dalla pagina “Tornei”. In questa fase crei il “contenitore” del torneo con i dati di base. Non stai ancora creando una giornata.");
 steps([
   "Apri il menu laterale e vai su “Tornei”.",
-  "Premi il bottone “Nuovo torneo / Nuova giornata”.",
+  "Premi il pulsante “Nuovo torneo / Nuova giornata”.",
   "Si apre la pagina “Sorteggi”. Tra le opzioni di sorteggio, scegli “Torneo a Squadre”.",
   "Inserisci: nome del torneo, circolo, numero di squadre e giocatori per squadra (valori iniziali, modificabili in seguito).",
   "Conferma: l’app crea subito il torneo e lo mostra in “Tornei”.",
@@ -186,7 +189,7 @@ steps([
 callout({
   title: 'Vincoli e buone pratiche',
   accent: colors.orange,
-  text: "• 5 partite per giornata richiede almeno 8 giocatori per squadra.\n• Non inserire risultati finché una squadra non ha i giocatori necessari: l’app blocca l’inserimento se mancano dati.\n• Dopo i primi risultati alcune opzioni non sono più modificabili, per coerenza dei dati.",
+  text: "• Per disputare 5 partite a giornata servono almeno 8 giocatori per squadra.\n• Non inserire risultati finché una squadra non ha i giocatori necessari: l’app blocca l’inserimento se mancano dati.\n• Dopo i primi risultati alcune opzioni non sono più modificabili, per coerenza dei dati.",
 });
 
 sectionHeading('3) Inserisci giornata (calendario e risultati)');
@@ -198,17 +201,21 @@ steps([
   "Inserisci le partite della serata (3 o 5). Per ogni partita scegli i giocatori: ogni giocatore gioca al massimo una partita a sera.",
   "Salva. Se vuoi, puoi stampare subito o passare direttamente all’inserimento dei risultati.",
 ]);
-
+callout({
+  title: 'Codice temporaneo per una sola giornata',
+  accent: colors.sky,
+  text: 'In Admin apri «Sessione breve» («Sessioni» su iPhone). Premi «Scegli la giornata» e seleziona una giornata salvata e ancora in corso. Imposta un codice di 6 cifre, scegli una durata di 6, 12 o 24 ore e premi «Crea sessione». Invia il link o il codice a chi raccoglie i punteggi. L’accesso è limitato alla giornata scelta. Usa «Copia link» subito dopo la creazione. In seguito puoi ancora usare «Copia codice» o «Revoca» nell’elenco delle sessioni attive. Chi sta lavorando riceve un avviso 15 minuti prima della scadenza. I risultati salvati restano disponibili al circolo.',
+});
 sectionHeading('4) Dopo il salvataggio, finali e riepilogo');
 paragraph("Dopo aver salvato una giornata, la vedrai comparire sotto il riquadro “Gestione torneo”. Le giornate sono ordinate dalla meno recente alla più recente. A girone completato, “+ Inserisci giornata” diventa “+ Inserisci Finali” e usa le partite finali già calcolate; a fase finale completata il pulsante diventa “Riepilogo” e apre la pagina di riepilogo.");
 callout({
   title: 'Cosa vedi in Tornei',
   accent: colors.blue,
-  text: "Nel riquadro “Gestione torneo” trovi: tipo torneo, circolo e la riga “Partite completate: X su Y”. Ogni giornata mostra data e la pill “Giornata X di Y” accanto alla data (non accanto al nome delle squadre, per evitare problemi con nomi lunghi). Con la pill arancione “Chiudi Torneo” puoi archiviare il torneo (torna tra gli Attivi con una nuova giornata) o chiuderlo definitivamente; senza partite da oltre 2 mesi va da solo tra i “Tornei Archiviati”.",
+  text: "In Gestione torneo trovi il circolo, il numero di partite completate e le date delle giornate. Con «Chiudi Torneo» puoi archiviare il torneo o chiuderlo definitivamente. Un torneo archiviato torna tra gli attivi se aggiungi una giornata.",
 });
 
 sectionHeading('5) Stampe PDF');
-paragraph("Il Torneo a Squadre ha stampe dedicate. È importante stamparle dal posto giusto, perché report del torneo e statistiche sono documenti diversi. Su computer e Android il documento si apre in una nuova scheda con la barra “Stampa / Salva PDF”; su iPhone e iPad si apre direttamente il menu di stampa di iOS (AirPrint).");
+paragraph("Su computer e Android il documento si apre in una nuova scheda con la barra «Stampa / Salva PDF». Su iPhone e iPad, Safari apre il menu di stampa AirPrint. Se hai aperto l’app dalla schermata Home, nel menu di condivisione del PDF scegli «Stampa» oppure «Salva su File».");
 steps([
   "Da “Tornei” (Gestione torneo) puoi stampare il report generale del torneo (classifica e riepilogo delle giornate). Il PDF di riepilogo include in fondo anche le statistiche e la classifica individuale dei giocatori.",
   "Dalla singola giornata puoi stampare il report della giornata (con risultati se inseriti).",
@@ -220,7 +227,7 @@ paragraph("Nella pagina “Statistiche” puoi selezionare il Torneo a Squadre d
 callout({
   title: 'Cosa include',
   accent: colors.blue,
-  text: "• Informazioni generali: periodo, games disputati, media games/partita.\n• Giocatori: primi 5 e classifica completa.\n• Altre info: più games vinti, più games persi, miglior coppia (win rate), serie di vittorie.\n\nLa stampa “Statistiche” genera un PDF con le stesse sezioni.",
+  text: "• Informazioni generali: periodo, game disputati, media game/partita.\n• Giocatori: primi 5 e classifica completa.\n• Altre info: più game vinti, più game persi, miglior coppia (win rate), serie di vittorie.\n\nLa stampa “Statistiche” genera un PDF con le stesse sezioni.",
 });
 
 sectionHeading('Checklist rapida');

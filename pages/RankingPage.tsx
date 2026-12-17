@@ -20,7 +20,7 @@ interface RankingPageProps {
 const isTeamRoot = (t: Tournament) => t.type === TournamentType.TorneoASquadre && (!t.teamTournamentRootId || t.teamTournamentRootId === t.id);
 
 const RankingPage: React.FC<RankingPageProps> = ({ theme = 'dark' }) => {
-    const { players, matches, eloHistory, tournaments, loading, fetchData } = usePadelStore();
+    const { players, matches, eloHistory, tournaments, loading, fetchData, getTeamTournamentMatchdays } = usePadelStore();
     const [expandedPlayerId, setExpandedPlayerId] = useState<string | null>(null);
     const [profilePlayer, setProfilePlayer] = useState<Player | null>(null);
     const [selectedTournamentId, setSelectedTournamentId] = useState<string | null>(null);
@@ -28,11 +28,15 @@ const RankingPage: React.FC<RankingPageProps> = ({ theme = 'dark' }) => {
     const [showAllPlayers, setShowAllPlayers] = useState<boolean>(false);
     const [selectedTeamTournamentMatchdayIds, setSelectedTeamTournamentMatchdayIds] = useState<string[]>([]);
     const [teamMatchdaysCache, setTeamMatchdaysCache] = useState<TeamTournamentMatchday[]>([]);
-    const { getTeamTournamentMatchdays } = usePadelStore();
+    const [rankingReady, setRankingReady] = useState(false);
 
     // Fetch fresh data from DB when component mounts
     React.useEffect(() => {
-        fetchData();
+        let cancelled = false;
+        fetchData({ reusePending: true }).then(() => {
+            if (!cancelled) setRankingReady(true);
+        });
+        return () => { cancelled = true; };
     }, [fetchData]);
 
     // Reset showAllPlayers when tournament or threshold changes
@@ -40,8 +44,9 @@ const RankingPage: React.FC<RankingPageProps> = ({ theme = 'dark' }) => {
         setShowAllPlayers(false);
     }, [selectedTournamentId, presenceThreshold]);
 
-    // Keep team matchdays available for authoritative ranking/PDF event details.
+    // Carica le giornate solo per l'elenco aggiornato, mai anche per quello precedente.
     React.useEffect(() => {
+        if (!rankingReady || loading) return;
         let cancelled = false;
 
         if (!selectedTournamentId) {
@@ -88,7 +93,7 @@ const RankingPage: React.FC<RankingPageProps> = ({ theme = 'dark' }) => {
         return () => {
             cancelled = true;
         };
-    }, [selectedTournamentId, tournaments, getTeamTournamentMatchdays]);
+    }, [rankingReady, loading, selectedTournamentId, tournaments, getTeamTournamentMatchdays]);
 
     // Calculate giornate for selected tournament SERIES (by seriesKey = giornataName || name)
     const tournamentGiornate = useMemo(() => {

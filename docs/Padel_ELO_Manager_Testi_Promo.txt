@@ -1,201 +1,74 @@
-================================================================
-PADEL ELO MANAGER v6.15.0 - TESTI PROMOZIONALI
-Versione Documento: 6.15.0 (Mese: Dic 2026)
+PADEL ELO MANAGER — TESTI PROMOZIONALI
+Versione 6.15.1 · Dicembre 2026
 
-================================================================
-1. MESSAGGIO WHATSAPP (versione completa per circoli / gestori)
-================================================================
+1. WHATSAPP PER I CIRCOLI
 
-Ciao! Come tutti i circoli di padel, sicuramente anche voi organizzate tornei ed eventi tra i vostri giocatori e frequentatori abituali.
+Ciao! Quando organizzate un torneo, come fate a passare i risultati da chi è a bordo campo a chi prepara le classifiche?
 
-Qual è il vero problema di questi tornei? Lo sappiamo tutti: tutto fatto a mano, fogli Excel da compilare, sorteggi improvvisati e comunicazioni poco efficienti nelle chat. Risultato: chi organizza perde un sacco di tempo al desk, e i giocatori a fine serata non hanno una classifica chiara da guardare né un motivo forte per tornare subito in campo a sfidarsi.
+Ho creato *Padel ELO Manager* per raccogliere tutto nello stesso posto. Si usa dal browser, anche sul telefono. Lo staff accede con il codice del circolo e ritrova i risultati salvati da chi era di turno prima.
 
-Per risolvere questo problema una volta per tutte ho sviluppato *Padel ELO Manager*, una web app pensata appositamente per semplificare la vita al circolo e creare un coinvolgimento pazzesco tra i giocatori.
+Se vi aiuta qualcuno solo per una serata, potete inviargli un link o un codice temporaneo di 6 cifre. Potrà gestire soltanto quella giornata, per 6, 12 o 24 ore.
 
-Cosa fa concretamente:
+Ci sono 10 formati di torneo, tra cui Americano, Messicano e Torneo a Squadre, più il Match Singolo. Potete stampare i fogli di gara, condividere i PDF su WhatsApp e seguire i progressi dei giocatori con le classifiche ELO e la stima del livello Playtomic.
 
-- *Un unico codice per tutto il circolo*: il circolo riceve un solo codice di accesso a 6 cifre. Chi è al desk la mattina e chi arriva la sera possono entrambi entrare e aggiornare i tornei dallo smartphone o dal tablet, senza conflitti di account.
-- *10 formati torneo pronti all'uso*: Messicano (algoritmo Just-In-Time con coppie mobili e campi Top, Mid e Flop in base al merito), Torneo Personale (fasi componibili sia per Coppie Fisse che per Giocatori Singoli), TorneOtto 30', Americano, Beat the Box (Coppie Fisse e Giocatori Singoli), Round Robin + Finali, Gironi + Fase Finale, Eliminazione Diretta TPRA, Torneo Libero e Torneo a Squadre. Sorteggi delle coppie automatici e bilanciati per livello.
-- *Resoconti chiari e classifiche spettacolari*: basta fogli volanti. I giocatori ricevono resoconti chiari, classifiche ordinate e statistiche evolute (win rate, compagni frequenti, rivali storici, streak di vittorie e premi simbolici come MVP, Cecchino o Giant Killer).
-- *Classifica ELO con corrispondenza Playtomic*: il sistema assegna a ogni giocatore un rating ELO basato sui risultati delle partite in coppia, convertito direttamente nel livello Playtomic equivalente. Finalmente tutti capiscono subito quanto valgono e vedono la propria crescita nel tempo.
-- *Hype e fidelizzazione*: è proprio questo il punto forte. Avere una classifica bella da guardare e statistiche chiare crea quella sana competizione che fa parlare i giocatori nei giorni successivi e li spinge a prenotare e giocare di più.
-- *Archivio dei tornei*: i tornei fermi da oltre 2 mesi passano da soli tra gli Archiviati e tornano attivi con una nuova giornata; quelli finiti si chiudono e restano consultabili e stampabili.
-- *PDF pronti in un click*: tabelloni, calendari, classifiche e schede partita vuote per il campo, pronti da appendere in bacheca o condividere nei gruppi WhatsApp.
-- *Zero installazione*: funziona direttamente nel browser da qualsiasi dispositivo (cellulare, tablet o PC), con tutti i dati salvati al sicuro in cloud.
+La beta è gratuita. Dopo la pubblicazione sugli store è previsto il modello *Value for Value*. Per i circoli che partecipano alla beta e ci aiutano a migliorare l’app con i loro suggerimenti, l’uso resterà gratuito per sempre.
 
-🎯 *In questo momento l'app è in BETA gratuita!*
-La stiamo facendo provare sul campo ai circoli proprio per testarla assieme, perfezionarla e, se utile, inserire nuovi strumenti pensati per le vostre esigenze.
+Vi va di provarla alla prossima serata? Scrivetemi a matteeo@icloud.com per ricevere il codice del circolo.
 
-Dopo la fase di beta testing l'app verrà pubblicata ufficialmente sullo store con un modello *Value for Value*: non si pagherà l'app in sé, ma si contribuirà a farla crescere. E per tutti i circoli che avranno partecipato e contribuito durante la beta, la piattaforma rimarrà **completamente gratuita**.
+Mattia Ianniello
 
-Se volete provarla per il vostro circolo, scrivetemi a *matteeo@icloud.com* per ricevere il vostro codice di accesso dedicato. Vi mostro volentieri una demo di 5-10 minuti senza alcun impegno.
+2. WHATSAPP BREVE
 
-Fatemi sapere cosa ne pensate!
+Ciao! Se a fine torneo perdete tempo a ricopiare i punteggi, provate *Padel ELO Manager*. Chi è in campo può inserire i risultati dal telefono con un codice temporaneo valido per la sola giornata. Voi ritrovate i risultati salvati e potete condividere le classifiche in PDF. La beta è gratuita e chi contribuisce con suggerimenti continuerà a usare l’app gratuitamente anche dopo il lancio. Per provarla scrivetemi a matteeo@icloud.com.
 
+3. EMAIL PER I RESPONSABILI DEI CIRCOLI
 
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-2. MESSAGGIO WHATSAPP (versione rapida)
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-Ciao! Come tutti i circoli di padel, sicuramente anche voi organizzate tornei ed eventi tra i vostri giocatori. E conosciamo tutti il problema: tutto fatto a mano, fogli Excel e comunicazioni poco efficienti.
-
-Per ovviare a questo ho creato *Padel ELO Manager*:
-- *Un solo codice per il circolo*: tutti gli addetti del desk possono accedere e aggiornare i tornei in tempo reale
-- *10 formati pronti (tra cui Messicano, Torneo a Squadre e Giocatori Singoli con teste di serie)*: sorteggi bilanciati e gestione automatica di gironi e finali
-- *Resoconti chiari e classifiche bellissime*: statistiche evolute e punteggio ELO integrato con i livelli Playtomic
-- *Hype garantito*: i giocatori si appassionano alla classifica, sfidano i rivali storici e tornano a giocare molto più spesso
-- *PDF pronti in un click* per bacheca e WhatsApp
-- *Zero installazione*: si apre direttamente dal browser su qualsiasi telefono o PC
-
-L'app adesso è in *BETA gratuita*: la proviamo insieme, la miglioriamo con i vostri suggerimenti e per chi contribuisce adesso rimarrà gratuita per sempre anche dopo il lancio sullo store.
-
-Vi andrebbe una demo al volo di 5 minuti?
-
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-3. EMAIL (versione formale per circoli e direttori sportivi)
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-OGGETTO: Padel ELO Manager – Come organizzare tornei impeccabili e coinvolgere i giocatori del vostro circolo (Beta gratuita)
-
----
+Oggetto — Una prova gratuita di Padel ELO Manager per il vostro prossimo torneo
 
 Buongiorno,
 
-come tutti i circoli di padel, sicuramente organizzate con frequenza tornei, serate a tema ed eventi tra i vostri giocatori e frequentatori abituali.
+quando più persone si alternano nella gestione di un torneo, ricostruire i risultati da fogli e messaggi può richiedere tempo. Ho sviluppato Padel ELO Manager per permettere allo staff di lavorare sullo stesso torneo dal telefono, dal tablet o dal computer.
 
-Qual è il vero problema di questi tornei? Lo sappiamo tutti:
-- Gestione manuale e fogli Excel complessi da compilare e aggiornare
-- Sorteggi improvvisati o sbilanciati
-- Comunicazioni poco efficienti nelle chat
-- Risultati e classifiche che a fine serata si perdono, senza lasciare traccia
+Con il codice del circolo potete organizzare i sorteggi, salvare i risultati e riprendere il lavoro al cambio di turno. Per affidare a un collaboratore una sola giornata, potete creare un codice temporaneo di 6 cifre valido per 6, 12 o 24 ore.
 
-Questo comporta un doppio svantaggio: da un lato l'organizzatore perde tempo prezioso in attività burocratiche ripetitive; dall'altro i giocatori non hanno una visione chiara dei propri progressi, spegnendo quell'entusiasmo che li porterebbe a frequentare il circolo con maggiore continuità.
+L’app offre 10 formati di torneo e il Match Singolo. Potete stampare i calendari prima di giocare e condividere i riepiloghi in PDF a fine serata. Le statistiche e le classifiche ELO aiutano i giocatori a seguire i propri progressi nel tempo.
 
-Per ovviare a questo problema ho sviluppato **Padel ELO Manager**, una piattaforma web creata appositamente per dare una svolta all'organizzazione dei tornei e valorizzare l'esperienza dei giocatori.
+La beta è gratuita. Dopo la pubblicazione sugli store è previsto il modello Value for Value, con contributi volontari allo sviluppo. I circoli che partecipano alla beta e contribuiscono con i loro suggerimenti potranno continuare a usare l’app gratuitamente per sempre.
 
-COSA OFFRE LA PIATTAFORMA:
-
-1. GESTIONE MULTIUTENTE CON UN SOLO CODICE
-Il circolo riceve un unico codice di accesso a 6 cifre. Tutti gli addetti della struttura (desk della mattina, turno serale, maestri) possono utilizzarlo contemporaneamente per inserire punteggi, visualizzare tabelloni e aggiornare i tornei, senza conflitti.
-
-2. 10 FORMATI TORNEO COMPLETI (ANCHE A SQUADRE E A SINGOLI)
-Dall'Americano al Messicano, dal TorneOtto 30' al Beat the Box (Coppie Fisse o Giocatori Singoli), dal Torneo Personale (fasi componibili con il drag and drop) ai Gironi + Fase Finale (quarti, semifinali e finali), fino a Round Robin + Finali, Eliminazione Diretta TPRA, Torneo Libero e Torneo a Squadre. Algoritmi dedicati garantiscono sorteggi bilanciati per livello (coppie equilibrate forte+debole, teste di serie o manuali).
-
-3. RESOCONTI CHIARI, STATISTICHE EVOLUTE E HYPE PER I GIOCATORI
-Fornire ai clienti resoconti chiari e graficamente impeccabili cambia radicalmente la loro percezione del circolo:
-- Classifica con Rating ELO automatico, affiancato alla conversione nativa del Livello Playtomic
-- Profili completi con storico delle prestazioni, compagni ideali, rivali storici e percentuali di vittoria
-- Riconoscimenti simbolici di merito (MVP, Cecchino, Giant Killer, Incassatore)
-Tutto questo genera quell'hype competitivo e sano che stimola i partecipanti a confrontarsi, migliorarsi e prenotare più partite.
-
-4. REPORTISTICA E PDF PROFESSIONALI
-Tabelloni di gara, classifiche complete, profili giocatore in formato A4 e schede segnapunti per il campo: tutto stampabile e condivisibile in un click sui canali social o nei gruppi WhatsApp del circolo.
-
-5. TECNOLOGIA WEB A ZERO INSTALLAZIONE
-Nessuna applicazione da scaricare o aggiornare: basta aprire un link dal browser di qualsiasi smartphone, tablet o computer (e, se vuoi, aggiungerla alla schermata Home del telefono). I dati sono salvati in cloud in totale sicurezza.
-
-PROGRAMMA DI BETA TESTING & MODELLO VALUE FOR VALUE
-
-In questo momento Padel ELO Manager è in **fase Beta**: desideriamo collaborare con circoli attivi per testare l'app sul campo, raccogliere osservazioni pratiche e integrare eventuali nuovi strumenti calibrati sulle vostre specifiche abitudini operative.
-
-Successivamente alla fase beta, l'applicazione sarà pubblicata ufficialmente sugli store adottando un modello *Value for Value*: non si pagherà l'applicazione in sé, ma si contribuirà a farla crescere. Per tutti i circoli che parteciperanno a questa fase di testing e contribuiranno con i loro suggerimenti, l'utilizzo rimarrà **completamente gratuito** anche dopo la pubblicazione.
-
-Sarei lieto di dedicarvi una breve dimostrazione di 10 minuti, online o tramite un link demo dedicato, per farvi apprezzare direttamente la semplicità e il potenziale dello strumento.
-
-Potete contattarmi direttamente all'indirizzo **matteeo@icloud.com** per ricevere il vostro codice di accesso riservato.
-
-Ringraziandovi per il tempo e l'attenzione, vi auguro buon lavoro.
+Per ricevere il codice del vostro circolo o concordare una dimostrazione, potete scrivermi a matteeo@icloud.com.
 
 Cordiali saluti,
-
 Mattia Ianniello
-Ideatore e Sviluppatore di Padel ELO Manager
-Email: matteeo@icloud.com
+Ideatore e sviluppatore di Padel ELO Manager
 
+4. MESSAGGIO PER MAESTRI E ORGANIZZATORI
 
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-4. EMAIL / MESSAGGIO INFORMALE (per amici, maestri e organizzatori)
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Ciao! Ti capita di dover preparare il turno successivo mentre raccogli ancora i punteggi degli altri campi?
 
-OGGETTO: Tornei di padel senza Excel – ti mostro cosa ho combinato!
+Con Padel ELO Manager puoi organizzare un Messicano dal telefono. Appena hai tutti i risultati, premi «Procedi al Turno 2». L’app calcola e salva gli abbinamenti e ti mostra il nuovo turno. Se devi fermarti, premi «Salva Torneo in corso» e riprendi più tardi da Tornei.
 
----
+Se qualcuno ti aiuta a bordo campo, puoi chiedere all’amministratore un codice temporaneo per quella giornata.
 
-Ciao!
+La beta è gratuita e chi ci aiuta a migliorarla con i suoi suggerimenti continuerà a usarla gratis anche dopo il lancio. Ti va di provarla? Scrivimi a matteeo@icloud.com.
 
-Come in tutti i circoli di padel, sicuramente anche da voi si organizzano tornei ed eventi tra i ragazzi e i frequentatori abituali. E sappiamo bene qual è il problema ogni volta: fogli volanti, tabelle Excel, calcoli a mano a fine serata e comunicazioni confuse nel gruppo WhatsApp.
+5. POST PER I SOCIAL
 
-Per chiudere una volta per tutte con questo caos ho sviluppato *Padel ELO Manager*.
+Quattro campi, venti giocatori e un solo foglio per tutti i risultati?
 
-Cosa fa di speciale:
-- *Un solo codice per il circolo*: lo usano tutti gli addetti per aggiornare i tornei da qualsiasi cellulare o PC, senza account complicati.
-- *10 formati torneo (anche a squadre)*: organizza Americano, Messicano, Beat the Box, TorneOtto, Gironi + Fase Finale ed Eliminazione Diretta, con sorteggi bilanciati in automatico.
-- *Resoconti spettacolari e statistiche vere*: i giocatori ricevono classifiche ordinate, grafici di andamento e statistiche dettagliate su compagni e avversari.
-- *Classifica ELO + Playtomic*: converte l'ELO nel livello Playtomic equivalente, così tutti sanno subito dove si posizionano.
-- *Crea un hype incredibile*: i ragazzi impazziscono per vedere la classifica aggiornata a fine serata, si prendono in giro, sfidano chi li precede e hanno subito voglia di rigiocare.
-- *Stampa PDF immediata*: tabelloni e classifiche pronte da appendere al circolo o girare in chat.
-- *Zero installazione*: funziona via web, rapido e pulito.
+Con il Torneo Personale di Padel ELO Manager puoi preparare quattro box da cinque giocatori. Ognuno riposa una volta e ha la sua riga in classifica. Chi ti aiuta può inserire i punteggi dal telefono con un codice temporaneo valido solo per la giornata.
 
-In questo momento l'app è in *beta gratuita*: la sto facendo provare per testarla bene sul campo e capire quali altri strumenti utili inserire.
+Scopri i 10 formati di torneo e condividi le classifiche in PDF con i giocatori.
 
-Dopo la beta andrà sugli store con formula *Value for Value*: non si pagherà l'app, ma chi la usa contribuirà a farla crescere. E per chi ci dà una mano come beta tester adesso, resterà **gratuita per sempre**.
+La beta è gratuita. Chi partecipa e contribuisce con i propri suggerimenti continuerà a usare l’app gratuitamente anche dopo il lancio. Richiedi il codice del circolo a matteeo@icloud.com.
 
-Se ti va di provarla per le vostre serate o vuoi vederla 5 minuti in call, scrivimi a matteeo@icloud.com e ti giro subito il codice di accesso!
+#padel #torneipadel #circolopadel #padelamatoriale
 
-A presto,
-Mattia
+6. RISPOSTA RAPIDA
 
+Padel ELO Manager è un’app per organizzare tornei di padel dal browser. Lo staff condivide sorteggi, risultati e classifiche. Chi dà una mano per una sola giornata può usare un codice temporaneo. Per provare la beta gratuita scrivi a matteeo@icloud.com.
 
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-5. POST SOCIAL / STORY (Instagram, Facebook, LinkedIn)
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+7. NOTE REDAZIONALI PER LE PROSSIME VERSIONI
 
-Come tutti i circoli di padel, sicuramente organizzate tornei tra i vostri giocatori e frequentatori! 🎾
+Aprire con una situazione concreta del circolo e spiegare come risolverla. Distinguere il codice del circolo dal codice temporaneo per una sola giornata. Citare i 10 formati e il Match Singolo, i PDF per la bacheca o WhatsApp e le classifiche ELO. Il livello Playtomic è una stima.
 
-Qual è il problema di questi eventi? Lo sappiamo tutti: tutto fatto a mano, fogli Excel, comunicazioni poco efficienti nelle chat.
-
-Per ovviare a questo problema è nato *Padel ELO Manager*:
-✅ Un solo codice per tutto il team del circolo
-✅ 10 formati torneo (incluso Torneo a Squadre) e sorteggi bilanciati
-✅ Classifiche ELO automatiche e corrispondenza con i livelli Playtomic
-✅ Resoconti chiari e statistiche evolute che creano un vero hype tra i giocatori
-✅ Report e tabelloni PDF pronti per la bacheca
-✅ Zero installazione: funziona subito dal browser
-
-Siamo in 🚀 *BETA GRATUITA*: provatela sul campo per i vostri eventi, aiutateci a migliorarla e, per chi partecipa adesso, l'accesso rimarrà gratuito anche dopo il lancio ufficiale sullo store!
-
-👉 Scriveteci per attivare il vostro codice circolo: matteeo@icloud.com
-
-#padel #torneipadel #circolopadel #padelamatoriale #playtomic #elo #betatesting #apppadel
-
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-6. RISPOSTA RAPIDA (quando chiedono "Cos'è?")
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-"Come tutti i circoli, sicuramente organizzate tornei per i vostri giocatori, ma farlo con fogli Excel e calcoli a mano è una faticaccia e i risultati si perdono subito. Padel ELO Manager è una web app con cui tutto il vostro staff, tramite un unico codice, gestisce 10 formati di torneo, sorteggi bilanciati e classifiche ELO con livelli Playtomic. I giocatori ricevono resoconti chiari e statistiche che creano quell'hype che li spinge a giocare di più. In questo momento è in beta gratuita: la provate, la miglioriamo insieme con i vostri suggerimenti e per chi partecipa adesso rimarrà gratuita anche dopo l'uscita sullo store."
-
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-7. NOTE REDAZIONALI E LINEE GUIDA PER LE FUTURE RELEASE
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-STRUTTURA NARRATIVA (da mantenere in ogni comunicazione):
-1. **Aggancio empatico:** "Come tutti i circoli di padel, sicuramente organizzate tornei tra i vostri giocatori..."
-2. **Il problema reale condiviso:** fogli volanti, Excel, calcoli a mano, comunicazioni dispersive, perdita di dati.
-3. **La soluzione:** Padel ELO Manager.
-4. **I vantaggi chiave:**
-   - Codice unico per lo staff (mattina/sera)
-   - 10 formati torneo completi (anche a squadre)
-   - Resoconti chiari, classifiche belle e statistiche evolute che generano hype e frequenza di gioco
-   - Rating ELO con corrispondenza Playtomic
-   - PDF pronti in un click per bacheca e WhatsApp
-   - Web app zero installazione, dati in cloud
-5. **Opportunità Beta:** prova gratuita, costruzione condivisa di nuove feature.
-6. **Modello Value for Value:** gratuità garantita per sempre a chi partecipa e contribuisce alla beta prima del lancio su store.
-7. **Call to action:** contatto diretto a matteeo@icloud.com per richiedere il codice a 6 cifre.
-
-Checklist aggiornamenti versione:
-- Aggiornare numero versione (vX.Y.Z) e data (Mese Anno)
-- Mantenere tono amichevole, professionale, coinvolgente e concreto (mai pomposo).
+Ricordare la beta gratuita e il modello Value for Value previsto dopo il lancio sugli store. L’uso rimarrà gratuito per sempre per chi partecipa alla beta e contribuisce con suggerimenti. Verificare versione, mese, funzioni e indirizzo di contatto prima della pubblicazione.

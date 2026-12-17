@@ -1,3 +1,6 @@
+import { distributeSinglesIntoBoxes, generateGironeForCustomFlow, rebuildCustomTournamentFromMatches } from '../utils/customTournamentFlowLogic.ts';
+import { printTournamentDay } from './tournamentPrintDispatcher.ts';
+import type { CustomTournamentFlowConfig } from '../types/customTournament.ts';
 import { describe, expect, it, vi } from 'vitest';
 import {
     partitionMatchesByPhase,
@@ -714,3 +717,87 @@ describe('Verifica Completezza PDF - Singoli e Coppie (Tutte le fasi incluse)', 
     });
 });
 
+
+describe('Torneo Personale — coerenza tra sorteggio, ripresa e stampa', () => {
+    const details = { name: 'Coppa', club: 'Circolo', date: '2026-12-16' };
+    const players = Array.from({ length: 20 }, (_, i) => mockPlayer(`s${i}`, 'Nome', `Cognome${i}`));
+    const lookup = (id: string) => players.find(p => p.id === id);
+    const quarters: CustomTournamentFlowConfig = {
+        phases: ['box', 'quarti', 'semifinali', 'finali'], playerMode: 'singles', numCampi: 4
+    };
+    const draw = (count: number, fields = 4) => distributeSinglesIntoBoxes(players.slice(0, count), fields, details.date);
+
+    it.each([16, 17, 19, 20])('%i singoli su quattro campi, turni e qualificazioni', count => {
+        const boxes = draw(count);
+        expect(boxes.map(b => b.courtNumber)).toEqual([1, 2, 3, 4]);
+        expect(new Set(boxes.flatMap(b => b.players.map(p => p.id))).size).toBe(count);
+        boxes.forEach((box, i) => {
+            const five = i < count - 16;
+            expect(box.players).toHaveLength(five ? 5 : 4);
+            expect(box.matches).toHaveLength(five ? 5 : 3);
+            for (const p of box.players) {
+                expect(box.matches.filter(m => [...m.team1, ...m.team2].includes(p.id))).toHaveLength(five ? 4 : 3);
+            }
+        });
+        const html = capturePrintHtml(() => printCustomTournamentBlank(details, quarters, boxes, lookup));
+        expect(html.match(/Qualif\. Quarti/g)).toHaveLength(16);
+        expect(html).not.toContain('Qualif. Semi');
+        expect(html).not.toContain('CAMPO 5');
+        expect(html.match(/Vincente QF[1-4]/g)).toEqual([1, 2, 3, 4].map(n => `Vincente QF${n}`));
+    });
+
+    it('due box da cinque hanno entrambi la quinta riga e solo quattro riferimenti per le semi', () => {
+        const html = capturePrintHtml(() => printCustomTournamentBlank(details,
+            { phases: ['box', 'semifinali', 'finali'], playerMode: 'singles', numCampi: 2 }, draw(10, 2), lookup));
+        expect(html.match(/>5°<\/td>/g)).toHaveLength(2);
+        expect(html).not.toMatch(/>[AB]5</);
+        expect(html.match(/class="avoid-break keep-together"[^>]*>\s*<div[^>]*>[^]*?CLASSIFICA BOX [12]/g)).toHaveLength(2);
+    });
+
+    it.each([4, 8])('Girone di %i coppie, provenienza delle semifinaliste', count => {
+        const pairs = Array.from({ length: count }, (_, i): [Player, Player] => [players[2*i], players[2*i+1]]);
+        const group = generateGironeForCustomFlow(pairs, 2, details.date, count === 8);
+        const html = capturePrintHtml(() => printCustomTournamentBlank(details, {
+            playerMode: 'pairs', numCampi: 2, phases: count === 8
+                ? ['girone', 'ritorno', 'quarti', 'semifinali', 'finali'] : ['girone', 'semifinali', 'finali']
+        }, [group], lookup));
+        expect(html).not.toMatch(/° Box [12]/);
+        expect(html.match(/(?:Vincente QF\d|\dª classificata)/g)).toEqual(count === 8
+            ? [1, 2, 3, 4].map(n => `Vincente QF${n}`) : [1, 4, 2, 3].map(n => `${n}ª classificata`));
+    });
+
+    it.each([4, 5])('riepilogo con %i box salvati su quattro campi, prima dei quarti', async numBoxes => {
+        const tournament = { ...details, type: TournamentType.TorneoPersonale, id: 'temp', status: 'scheduled',
+            customFlowConfig: quarters, matchIds: [] } as Tournament;
+        // La versione 6.15.0 poteva salvare cinque box da quattro anche con soli quattro campi.
+        const matches = draw(numBoxes * 4, numBoxes).flatMap(b => b.matches).reverse().map(m => ({
+            ...m, courtNumber: undefined, sets: [{ team1: 6, team2: 3 }], winner: 'team1' as const
+        }));
+        const resumed = rebuildCustomTournamentFromMatches(matches, lookup, true, 4);
+        expect(resumed.boxes).toHaveLength(numBoxes);
+        let done: Promise<void> | undefined;
+        const html = capturePrintHtml(() => {
+            done = printTournamentDay(tournament, { tournaments: [tournament], matches, getPlayerById: lookup, teamApi: {
+                getTeamTournamentMatchdayByTournamentDayId: vi.fn(), getTeamTournamentConfig: vi.fn(),
+                getTeamTournamentTeams: vi.fn(), getTeamTournamentMatchdays: vi.fn(), getTeamTournamentFixtures: vi.fn()
+            } });
+        });
+        await done;
+        for (const box of resumed.boxes) expect(html).toContain(`BOX ${box.boxNumber} • CAMPO ${box.courtNumber}`);
+        expect(html).not.toMatch(/Semifinale [12]|CAMPO 5/);
+        const blank = capturePrintHtml(() => printCustomTournamentBlank(details, quarters, resumed.boxes, lookup));
+        expect(blank).not.toContain('CAMPO 5');
+    });
+
+    it('tre box di Coppie Fisse qualificano le prime e solo la migliore seconda', () => {
+        const boxes = [1, 2, 3].map(n => ({
+            boxNumber: n, courtNumber: n, players: players.slice(6 * (n - 1), 6 * n), matches: []
+        }));
+        const html = capturePrintHtml(() => printCustomTournamentBlank(details, {
+            playerMode: 'pairs', numCampi: 3, phases: ['box', 'semifinali', 'finali']
+        }, boxes, lookup));
+        expect(html.match(/Qualif\. Semi/g)).toHaveLength(3);
+        expect(html.match(/Solo la migliore 2ª/g)).toHaveLength(3);
+        expect(html).toContain('Migliore 2ª');
+    });
+});

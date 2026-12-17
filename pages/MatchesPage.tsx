@@ -1910,6 +1910,31 @@ const calculateGironiStandings = (allMatches: Match[]): any[] => {
     return saved;
   };
 
+  // Il server convalida e aggiorna tutte le partite esistenti in una sola transazione.
+  // Le nuove partite restano in ordine di tabellone. Il chiamante ricarica una sola volta.
+  const saveRoundRobinPhase = async (phaseMatches: Match[], tournamentId: string) => {
+    const updates = phaseMatches.filter(m => !m.id.startsWith('temp')).map(m => ({
+      matchId: m.id, sets: m.sets, winner: m.winner, team1: m.team1, team2: m.team2,
+    }));
+    if (updates.length) await updateTournamentMatches(updates, true);
+    for (const match of phaseMatches) {
+      if (!match.id.startsWith('temp')) continue;
+      const res = await fetch('/api/matches', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          date: match.date, team1: match.team1, team2: match.team2, sets: match.sets,
+          winner: match.winner, tournamentId, phase: match.phase, roundNumber: match.roundNumber,
+        }),
+      });
+      if (!res.ok) throw new Error('Failed to save playoff match');
+      const saved = await res.json();
+      const savedId = saved.matchId || saved.id;
+      // Se una POST successiva fallisce, il nuovo tentativo aggiorna la partita già salvata.
+      setFinalsMatches(prev => prev.map(m => m.id === match.id ? { ...match, id: savedId } : m));
+    }
+  };
+
   const handleSaveRoundRobinQuartersAndGenerateSemis = async () => {
     const tournament = finalsFlowTournament || editingTournament;
     if (!tournament) return;
@@ -1933,35 +1958,11 @@ const calculateGironiStandings = (allMatches: Match[]): any[] => {
 
     setIsSubmitting(true);
     try {
-        const savedQuarters: Match[] = [];
-        for (const match of completedQuarters) {
-            if (match.id.startsWith('temp')) {
-                const res = await fetch('/api/matches', {
-                    method: 'POST',
-                    headers: authHeaders(),
-                    body: JSON.stringify({
-                        date: match.date,
-                        team1: match.team1,
-                        team2: match.team2,
-                        sets: match.sets,
-                        winner: match.winner,
-                        tournamentId: tournament.id,
-                        phase: 'quarterfinal',
-                        roundNumber: match.roundNumber,
-                    }),
-                });
-                if (!res.ok) throw new Error('Failed to save quarterfinal match');
-                const saved = await res.json();
-                savedQuarters.push({ ...match, id: saved.matchId || saved.id });
-            } else {
-                await updateTournamentMatches([{ matchId: match.id, sets: match.sets, winner: match.winner, team1: match.team1, team2: match.team2 }], true);
-                savedQuarters.push(match);
-            }
-        }
+        await saveRoundRobinPhase(completedQuarters, tournament.id);
 
         // Semifinale 1: Winner Q1 vs Winner Q4
         // Semifinale 2: Winner Q2 vs Winner Q3
-        const winners = savedQuarters.map(m => m.winner === 'team1' ? m.team1 : m.team2);
+        const winners = completedQuarters.map(m => m.winner === 'team1' ? m.team1 : m.team2);
         const allTournamentMatches = matches.filter(m => m.tournamentId === tournament.id);
         const existingSemis = allTournamentMatches.filter(m => m.phase === 'semifinal');
 
@@ -2035,36 +2036,11 @@ const calculateGironiStandings = (allMatches: Match[]): any[] => {
 
     setIsSubmitting(true);
     try {
-        const savedSemis: Match[] = [];
-        // Save semifinals to database
-        for (const match of completedSemis) {
-            if (match.id.startsWith('temp')) {
-                const res = await fetch('/api/matches', {
-                    method: 'POST',
-                    headers: authHeaders(),
-                    body: JSON.stringify({
-                        date: match.date,
-                        team1: match.team1,
-                        team2: match.team2,
-                        sets: match.sets,
-                        winner: match.winner,
-                        tournamentId: tournament.id,
-                        phase: 'semifinal',
-                        roundNumber: match.roundNumber,
-                    }),
-                });
-                if (!res.ok) throw new Error('Failed to save semifinal match');
-                const saved = await res.json();
-                savedSemis.push({ ...match, id: saved.matchId || saved.id });
-            } else {
-                await updateTournamentMatches([{ matchId: match.id, sets: match.sets, winner: match.winner, team1: match.team1, team2: match.team2 }], true);
-                savedSemis.push(match);
-            }
-        }
+        await saveRoundRobinPhase(completedSemis, tournament.id);
 
         // Generate finals matches from semifinals results
-        const winners = savedSemis.map(match => match.winner === 'team1' ? match.team1 : match.team2);
-        const losers = savedSemis.map(match => match.winner === 'team1' ? match.team2 : match.team1);
+        const winners = completedSemis.map(match => match.winner === 'team1' ? match.team1 : match.team2);
+        const losers = completedSemis.map(match => match.winner === 'team1' ? match.team2 : match.team1);
 
         const allTournamentMatches = matches.filter(m => m.tournamentId === tournament.id);
         const existingFinals = allTournamentMatches.filter(m => m.phase === 'final_1_2' || m.phase === 'final_3_4');
@@ -2160,7 +2136,7 @@ const calculateGironiStandings = (allMatches: Match[]): any[] => {
  });
 
  if (existingFinalsToUpdate.length > 0) {
-  await updateTournamentMatches(existingFinalsToUpdate);
+  await updateTournamentMatches(existingFinalsToUpdate, true);
  }
 
  // Add new finals matches
@@ -2546,15 +2522,15 @@ const calculateGironiStandings = (allMatches: Match[]): any[] => {
          const b = getPlayerById(team[1]);
          if (a && b) pairMap.set([...team].sort().join('-'), [a, b]);
      }));
-     const closeCustomResume = () => {
+     const closeCustomResume = (reason?: 'saved') => {
          setCustomResume(null);
-         fetchData();
+         if (reason !== 'saved' && !sessionMode) fetchData();
          if (typeof setActivePage === 'function') setActivePage('Tournaments');
      };
      return (
          <div className="space-y-3" aria-label="Torneo Personale in corso">
              <div className="mx-auto max-w-3xl">
-                 <Button variant="secondary" onClick={closeCustomResume}>Chiudi</Button>
+                 <Button variant="secondary" onClick={() => closeCustomResume()}>Chiudi</Button>
              </div>
              <CustomTournamentFlow
                  key={customResume.id}
@@ -2578,16 +2554,17 @@ const calculateGironiStandings = (allMatches: Match[]): any[] => {
          .sort((a, b) => (a.roundNumber || 1) - (b.roundNumber || 1) || (a.groupNumber || 0) - (b.groupNumber || 0));
      const resumePlayerIds = Array.from(new Set(resumeMatches.flatMap(m => [...m.team1, ...m.team2])));
      const resumePlayers = resumePlayerIds.map(id => getPlayerById(id)).filter((p): p is Player => !!p);
-     const closeResume = () => {
+     const closeResume = (reason?: 'saved') => {
          setMexicanResume(null);
-         fetchData();
+         // Il salvataggio manuale ha già atteso il refresh. In sessione breve lo gestisce handleFlowExit.
+         if (reason !== 'saved' && !sessionMode) fetchData();
          // Dopo il salvataggio o la chiusura si torna sempre a Tornei
          if (typeof setActivePage === 'function') setActivePage('Tournaments');
      };
      return (
          <div className="space-y-3" aria-label="Torneo Messicano in corso">
              <div className="mx-auto max-w-3xl">
-                 <Button variant="secondary" onClick={closeResume}>Chiudi</Button>
+                 <Button variant="secondary" onClick={() => closeResume()}>Chiudi</Button>
              </div>
              <MexicanTournamentFlow
                  players={resumePlayers}

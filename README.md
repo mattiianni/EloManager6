@@ -1,8 +1,8 @@
-# Padel ELO Manager (v6.14.2)
+# Padel ELO Manager (v6.15.1)
 
 Applicazione gestionale completa per tornei di Padel con calcolo dinamico del punteggio ELO, gestione a gironi, fasi finali, esportazione e stampa referti.
 
-Versione documentata: `v6.14.2` (Mese: `Dic 2026`)
+Versione documentata: `v6.15.1` (Mese: `Dic 2026`)
 
 ---
 
@@ -17,13 +17,19 @@ Padel ELO Manager consente di:
 ---
 
 ## Stato del Progetto
-- Versione corrente: `6.14.2`
+- Versione corrente: `6.15.1`
 - Routine obbligatoria: documentazione, test/build, guida PDF, backup ZIP, dump TXT, commit e push.
+
+## Aggiornamenti v6.15.1
+
+- Il backend controlla lo schema una volta per istanza. Le sei letture di `/api/data` condividono una transazione in sola lettura. Per le nuove migrazioni aggiornare anche `utils/databaseStartup.js`.
+- Nel Messicano la schermata risale al nuovo turno. Nel Messicano e nel Torneo Personale il salvataggio in corso riporta a Tornei.
+- La [guida](docs/ISTRUZIONI_USO.md) spiega anche come delegare una sola giornata con un codice temporaneo.
 
 ## Aggiornamenti v6.7.9
 
 - **Stabilizzazione Footer PWA (iOS Nav Bar):** Riconfigurata la barra di navigazione inferiore mobile (`<nav>`) isolando l'altezza utile dei tab a `52px` separandola dal padding dinamico di `env(safe-area-inset-bottom)`.
-- Eliminati sobbalzi visivi, ridimensionamenti imprevisti e necessitá di trascinare il footer all'apertura della PWA su iOS.
+- Eliminati sobbalzi visivi, ridimensionamenti imprevisti e necessità di trascinare il footer all'apertura della PWA su iOS.
 - Applicata la direttiva `overscroll-behavior-y: none` per disabilitare il rimbalzo verticale della viewport WebKit durante lo scorrimento.
 - Inserita l'invalidazione automatica del Service Worker PWA tramite incremento di `APP_VERSION`.
 

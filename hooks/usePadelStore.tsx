@@ -1,6 +1,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { Player, Match, Tournament, EloHistoryEntry, FieldPosition, SetScore, TeamTournamentConfig, TeamTournamentTeam, TeamTournamentPlayerEntry, TeamTournamentMatchday, TeamTournamentSubMatch, TeamTournamentPlayerStatsRow, TeamTournamentFixture } from '../types.ts';
+import { createStoreRefresh } from './storeRefresh.ts';
 import { getAuthToken } from './useAuth.tsx';
 import { showHIGAlert } from '../utils/higDialogService.ts';
 
@@ -10,7 +11,7 @@ interface PadelStore {
     tournaments: Tournament[];
     eloHistory: EloHistoryEntry[];
     loading: boolean;
-    fetchData: () => Promise<void>;
+    fetchData: (options?: { reusePending: boolean }) => Promise<void>;
     addPlayer: (name: string, surname: string, position: FieldPosition, currentElo?: number) => Promise<void>;
     updatePlayerAndElo: (playerId: string, updatedData: Pick<Player, 'name' | 'surname' | 'position'>, newElo: number, tournamentId?: string) => Promise<void>;
     deletePlayer: (playerId: string) => Promise<void>;
@@ -19,15 +20,15 @@ interface PadelStore {
     // FIX: Match type for addMultipleMatches should exclude 'tournamentId' since backend assigns it
     addMultipleMatches: (matches: Omit<Match, 'id' | 'tournamentId'>[], newTournament: Omit<Tournament, 'id'>) => Promise<string | undefined>;
     /** Storico ELO registrato dal server per una giornata (senza aggiornare lo stato dello store). */
-    fetchEventEloHistory: (eventId: string) => Promise<EloHistoryEntry[]>;
+    fetchEventEloHistory: (eventId: string, options?: { fromLatestSave: boolean }) => Promise<EloHistoryEntry[]>;
     deleteMatch: (matchId: string) => Promise<void>;
     updateTournamentMatches: (matchUpdates: Array<{ matchId: string; sets: SetScore[]; winner?: Match['winner']; team1?: string[]; team2?: string[] }>, skipRefresh?: boolean) => Promise<void>;
     cascadeResetTournament: (tournamentId: string, phaseMatchIds: string[], skipRefresh?: boolean) => Promise<void>;
     completeTournament: (tournamentId: string) => Promise<void>;
-    createMexicanTournament: (matches: Omit<Match, 'tournamentId'>[], tournament: Omit<Tournament, 'id'>) => Promise<{ tournamentId: string; matches: Array<{ id: string; roundNumber: number | null; groupNumber: number | null }> }>;
+    createMexicanTournament: (matches: Omit<Match, 'tournamentId'>[], tournament: Omit<Tournament, 'id'>, skipRefresh?: boolean) => Promise<{ tournamentId: string; matches: Array<{ id: string; roundNumber: number | null; groupNumber: number | null }> }>;
     setTournamentLifecycle: (tournamentIds: string[], state: 'archived' | 'closed') => Promise<void>;
-    saveCustomTournamentProgress: (tournamentId: string, matches: Array<Pick<Match, 'id' | 'date' | 'team1' | 'team2' | 'sets' | 'phase' | 'roundNumber' | 'groupNumber'>>, playoffsCustomized?: boolean) => Promise<Array<{ clientId: string | null; id: string }>>;
-    saveMexicanProgress: (tournamentId: string, updates: Array<{ matchId: string; sets: SetScore[] }>, newMatches: Array<Pick<Match, 'id' | 'date' | 'team1' | 'team2' | 'roundNumber' | 'sets'> & { groupNumber?: number }>) => Promise<Array<{ clientId: string | null; id: string }>>;
+    saveCustomTournamentProgress: (tournamentId: string, matches: Array<Pick<Match, 'id' | 'date' | 'team1' | 'team2' | 'sets' | 'phase' | 'roundNumber' | 'groupNumber'>>, playoffsCustomized?: boolean, skipRefresh?: boolean) => Promise<Array<{ clientId: string | null; id: string }>>;
+    saveMexicanProgress: (tournamentId: string, updates: Array<{ matchId: string; sets: SetScore[] }>, newMatches: Array<Pick<Match, 'id' | 'date' | 'team1' | 'team2' | 'roundNumber' | 'sets'> & { groupNumber?: number }>, skipRefresh?: boolean) => Promise<Array<{ clientId: string | null; id: string }>>;
     addTournament: (tournament: Omit<Tournament, 'id'>) => Promise<Tournament>;
     createTeamTournament: (payload: {
         name: string;
@@ -127,8 +128,13 @@ export const PadelStoreProvider: React.FC<{ children: React.ReactNode; bootstrap
     const bulkSaveKeysRef = useRef<Map<string, string>>(new Map());
     const fetchSeqRef = useRef(0);
 
-    const fetchData = useCallback(async () => {
+    const [refresh] = useState(createStoreRefresh);
+    const latestHistory = useRef<{ token: string | null; url: string; rows: EloHistoryEntry[] } | null>(null);
+
+    const loadData = useCallback(async () => {
+        const token = getAuthToken();
         const fetchSeq = ++fetchSeqRef.current;
+        latestHistory.current = null;
         setLoading(true);
         try {
             // Fetch all data from a single bootstrap endpoint
@@ -141,7 +147,7 @@ export const PadelStoreProvider: React.FC<{ children: React.ReactNode; bootstrap
             }>(bootstrapUrl);
 
             // Risposta superata da una richiesta più recente: ignorala (evita stato vecchio sopra quello nuovo)
-            if (fetchSeq !== fetchSeqRef.current) return;
+            if (fetchSeq !== fetchSeqRef.current || token !== getAuthToken()) return;
             
             setPlayers(data.players);
             if (!data.ghostPlayers) setGhostPlayers([]);
@@ -160,6 +166,7 @@ export const PadelStoreProvider: React.FC<{ children: React.ReactNode; bootstrap
             setMatches(data.matches);
             setTournaments(data.tournaments);
             setEloHistory(data.eloHistory);
+            latestHistory.current = { token, url: bootstrapUrl, rows: data.eloHistory };
 
         } catch (error) {
             console.error("Failed to fetch initial data:", error);
@@ -169,8 +176,12 @@ export const PadelStoreProvider: React.FC<{ children: React.ReactNode; bootstrap
         }
     }, [bootstrapUrl]);
 
+    const fetchData = useCallback((options?: { reusePending: boolean }) =>
+        refresh(bootstrapUrl, getAuthToken(), loadData, options?.reusePending),
+    [bootstrapUrl, loadData, refresh]);
+
     useEffect(() => {
-        fetchData();
+        fetchData({ reusePending: true });
     }, [fetchData]);
 
     const addPlayer = async (name: string, surname: string, position: FieldPosition, currentElo?: number): Promise<void> => {
@@ -251,7 +262,14 @@ export const PadelStoreProvider: React.FC<{ children: React.ReactNode; bootstrap
         return operation;
     };
 
-    const fetchEventEloHistory = async (eventId: string): Promise<EloHistoryEntry[]> => {
+    const fetchEventEloHistory = async (eventId: string, options?: { fromLatestSave: boolean }): Promise<EloHistoryEntry[]> => {
+        // Dopo addMultipleMatches lo stato React della schermata può essere ancora quello precedente.
+        // Riusa solo lo storico già restituito dal server per il nuovo evento nello stesso accesso.
+        const latest = latestHistory.current;
+        if (options?.fromLatestSave && latest?.url === bootstrapUrl && latest.token === getAuthToken()) {
+            const rows = latest.rows.filter(h => h.eventId === eventId);
+            if (rows.length) return rows;
+        }
         const data = await apiRequest<{ eloHistory: EloHistoryEntry[] }>(bootstrapUrl);
         return (data.eloHistory || []).filter(h => h.eventId === eventId);
     };
@@ -384,10 +402,12 @@ export const PadelStoreProvider: React.FC<{ children: React.ReactNode; bootstrap
         return response.summary || null;
     };
 
-    const getTeamTournamentMatchdays = async (rootTournamentId: string): Promise<TeamTournamentMatchday[]> => {
+    // Anche Sorteggi usa questo callback come dipendenza: rilegge le giornate quando
+    // cambia l'elenco dei tornei, senza ripetere la richiesta all'inizio del caricamento.
+    const getTeamTournamentMatchdays = useCallback(async (rootTournamentId: string): Promise<TeamTournamentMatchday[]> => {
         const response = await apiRequest<{ matchdays: TeamTournamentMatchday[] }>(`/api/team-tournaments/${rootTournamentId}/matchdays`);
         return response.matchdays || [];
-    };
+    }, [tournaments]);
 
     const getTeamTournamentPlayerStats = async (rootTournamentId: string): Promise<TeamTournamentPlayerStatsRow[]> => {
         const response = await apiRequest<{ stats: TeamTournamentPlayerStatsRow[] }>(`/api/team-tournaments/${rootTournamentId}/player-stats`);
@@ -425,7 +445,7 @@ export const PadelStoreProvider: React.FC<{ children: React.ReactNode; bootstrap
     
     // Torneo Messicano: creazione (stato 'scheduled') con idempotenza e salvataggio incrementale JIT.
     const mexicanCreateKeyRef = useRef<string | null>(null);
-    const createMexicanTournament = async (matchDataList: Omit<Match, 'tournamentId'>[], tournamentData: Omit<Tournament, 'id'>) => {
+    const createMexicanTournament = async (matchDataList: Omit<Match, 'tournamentId'>[], tournamentData: Omit<Tournament, 'id'>, skipRefresh = false) => {
         const requestId = mexicanCreateKeyRef.current
             || globalThis.crypto?.randomUUID?.()
             || `mex-${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -436,16 +456,16 @@ export const PadelStoreProvider: React.FC<{ children: React.ReactNode; bootstrap
             body: JSON.stringify({ matches: matchDataList, tournament: tournamentData, requestId }),
         });
         mexicanCreateKeyRef.current = null;
-        await fetchData(); // il torneo "In Programma" compare subito nella lista Tornei
+        if (!skipRefresh) await fetchData(); // il torneo "In Programma" compare subito nella lista Tornei
         return { tournamentId: data.tournamentId, matches: data.matches || [] };
     };
 
-    const saveMexicanProgress = async (tournamentId: string, updates: Array<{ matchId: string; sets: SetScore[] }>, newMatches: Array<any>) => {
+    const saveMexicanProgress = async (tournamentId: string, updates: Array<{ matchId: string; sets: SetScore[] }>, newMatches: Array<any>, skipRefresh = false) => {
         const data = await apiRequest<{ created: Array<{ clientId: string | null; id: string }> }>('/api/tournaments/mexican-progress', {
             method: 'PUT',
             body: JSON.stringify({ tournamentId, updates, newMatches }),
         });
-        await fetchData();
+        if (!skipRefresh) await fetchData();
         return data.created || [];
     };
 
@@ -457,12 +477,12 @@ export const PadelStoreProvider: React.FC<{ children: React.ReactNode; bootstrap
         await fetchData();
     };
 
-    const saveCustomTournamentProgress = async (tournamentId: string, matchList: Array<Pick<Match, 'id' | 'date' | 'team1' | 'team2' | 'sets' | 'phase' | 'roundNumber' | 'groupNumber'>>, playoffsCustomized?: boolean) => {
+    const saveCustomTournamentProgress = async (tournamentId: string, matchList: Array<Pick<Match, 'id' | 'date' | 'team1' | 'team2' | 'sets' | 'phase' | 'roundNumber' | 'groupNumber'>>, playoffsCustomized?: boolean, skipRefresh = false) => {
         const data = await apiRequest<{ matches: Array<{ clientId: string | null; id: string }> }>('/api/tournaments/custom-progress', {
             method: 'PUT',
             body: JSON.stringify({ tournamentId, matches: matchList, playoffsCustomized }),
         });
-        await fetchData();
+        if (!skipRefresh) await fetchData();
         return data.matches || [];
     };
 
